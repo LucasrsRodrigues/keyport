@@ -1,0 +1,148 @@
+import Foundation
+import OTPKit
+import SwiftData
+
+public enum LibraryError: Error, Equatable, CustomStringConvertible {
+    case groupNotEmpty(count: Int)
+    case lastGroup
+    case sameGroup
+
+    public var description: String {
+        switch self {
+        case .groupNotEmpty(let n): "o grupo tem \(n) conta(s); escolha para onde movê-las"
+        case .lastGroup: "é preciso ter pelo menos um grupo"
+        case .sameGroup: "escolha outro grupo de destino"
+        }
+    }
+}
+
+/// Operações sobre a biblioteca (SwiftData + cofre). Tudo no MainActor, como o contexto do SwiftUI.
+@MainActor
+public final class Library {
+    public let context: ModelContext
+    public let vault: any SecretVault
+    /// Sementes já lidas nesta sessão do app (evita ler o Keychain a cada segundo).
+    /// Na Onda 5 a proteção por grupo decide quando isso pode ser usado.
+    private var secretCache: [String: Data] = [:]
+
+    public init(context: ModelContext, vault: any SecretVault) {
+        self.context = context
+        self.vault = vault
+    }
+
+    // MARK: Grupos
+
+    public func groups() -> [GroupRecord] {
+        (try? context.fetch(FetchDescriptor<GroupRecord>(sortBy: [SortDescriptor(\.order), SortDescriptor(\.createdAt)]))) ?? []
+    }
+
+    /// Primeira abertura: “Empresa” e “Pessoal”, como no Figma.
+    public func ensureDefaultGroups() {
+        guard groups().isEmpty else { return }
+        context.insert(GroupRecord(name: "Empresa", colorName: "blue", iconName: "building.2", order: 0))
+        context.insert(GroupRecord(name: "Pessoal", colorName: "green", iconName: "person", order: 1))
+        try? context.save()
+    }
+
+    @discardableResult
+    public func addGroup(name: String, colorName: String, iconName: String) -> GroupRecord {
+        let order = (groups().map(\.order).max() ?? -1) + 1
+        let group = GroupRecord(name: name.trimmingCharacters(in: .whitespaces), colorName: colorName, iconName: iconName, order: order)
+        context.insert(group)
+        try? context.save()
+        return group
+    }
+
+    /// Exclui o grupo. Se tiver contas, elas vão para `moveTo` (obrigatório nesse caso).
+    public func deleteGroup(_ group: GroupRecord, moveTo destination: GroupRecord?) throws {
+        let all = groups()
+        guard all.count > 1 else { throw LibraryError.lastGroup }
+        let accounts = group.accounts ?? []
+        if !accounts.isEmpty {
+            guard let destination else { throw LibraryError.groupNotEmpty(count: accounts.count) }
+            guard destination.id != group.id else { throw LibraryError.sameGroup }
+            for account in accounts { account.group = destination }
+        }
+        context.delete(group)
+        try context.save()
+    }
+
+    // MARK: Contas
+
+    public func accounts(in group: GroupRecord? = nil) -> [AccountRecord] {
+        let all = (try? context.fetch(FetchDescriptor<AccountRecord>())) ?? []
+        return Self.sorted(all.filter { !$0.archived && (group == nil || $0.group?.id == group?.id) })
+    }
+
+    /// Ordem de exibição: grupo (ordem da sidebar), depois a ordem dentro do grupo.
+    public static func sorted(_ records: [AccountRecord]) -> [AccountRecord] {
+        records.sorted {
+            let (g0, g1) = ($0.group?.order ?? .max, $1.group?.order ?? .max)
+            if g0 != g1 { return g0 < g1 }
+            if $0.order != $1.order { return $0.order < $1.order }
+            return $0.createdAt < $1.createdAt
+        }
+    }
+
+    /// Guarda a semente no Keychain e cria a conta no grupo.
+    @discardableResult
+    public func add(_ otp: OTPAccount, to group: GroupRecord) throws -> AccountRecord {
+        let label = [otp.issuer, otp.name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let ref = try vault.store(otp.secret, label: label.isEmpty ? "conta" : label, requireUserPresence: false)
+        let record = AccountRecord(issuer: "", name: "", secretRef: ref, group: group)
+        record.apply(otp)
+        record.order = (accounts(in: group).map(\.order).max() ?? -1) + 1
+        context.insert(record)
+        do {
+            try context.save()
+        } catch {
+            try? vault.delete(ref: ref)
+            throw error
+        }
+        secretCache[ref] = otp.secret
+        return record
+    }
+
+    /// A conta completa (com a semente) para gerar códigos.
+    public func otp(for record: AccountRecord) throws -> OTPAccount {
+        if let cached = secretCache[record.secretRef] { return record.otpAccount(secret: cached) }
+        let secret = try vault.read(ref: record.secretRef, reason: "mostrar o código de \(record.title)")
+        secretCache[record.secretRef] = secret
+        return record.otpAccount(secret: secret)
+    }
+
+    /// Valor a copiar agora. TOTP: nos últimos `nextThreshold` segundos copia o próximo código.
+    /// HOTP: gera o código do contador atual e avança o contador.
+    public func codeToCopy(for record: AccountRecord, at date: Date = .now, nextThreshold: Int = 5) throws -> (code: String, isNext: Bool) {
+        let otp = try otp(for: record)
+        record.lastUsedAt = date
+        if case .hotp = otp.kind {
+            let code = otp.code(at: date)
+            record.counter += 1
+            try? context.save()
+            return (code, false)
+        }
+        try? context.save()
+        if let remaining = otp.secondsRemaining(at: date), remaining <= nextThreshold, let next = otp.nextCode(at: date) {
+            return (next, true)
+        }
+        return (otp.code(at: date), false)
+    }
+
+    public func move(_ record: AccountRecord, to group: GroupRecord) {
+        record.group = group
+        try? context.save()
+    }
+
+    public func delete(_ record: AccountRecord) throws {
+        for ref in [record.secretRef, record.passwordRef, record.recoveryRef].compactMap({ $0 }) where !ref.isEmpty {
+            try vault.delete(ref: ref)
+            secretCache[ref] = nil
+        }
+        context.delete(record)
+        try context.save()
+    }
+
+    /// Esquece as sementes lidas (bloqueio do app, Onda 5).
+    public func forgetSecrets() { secretCache.removeAll() }
+}

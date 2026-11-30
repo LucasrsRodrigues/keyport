@@ -1,0 +1,191 @@
+import DesignSystem
+import OTPKit
+import SwiftData
+import SwiftUI
+import Vault
+
+/// Lista de contas do grupo selecionado (Figma 01, Account List), atualizada a cada segundo.
+struct AccountListView: View {
+    @Environment(AppServices.self) private var services
+    let selection: SidebarSelection
+    let onAdd: () -> Void
+    @Query(sort: [SortDescriptor(\AccountRecord.order), SortDescriptor(\AccountRecord.createdAt)]) private var all: [AccountRecord]
+    @Query(sort: [SortDescriptor(\GroupRecord.order), SortDescriptor(\GroupRecord.createdAt)]) private var groups: [GroupRecord]
+
+    private var records: [AccountRecord] {
+        Library.sorted(all.filter { record in
+            guard !record.archived else { return false }
+            if case .group(let id) = selection { return record.group?.id == id }
+            return true
+        })
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if records.isEmpty {
+                ContentUnavailableView {
+                    Label("Nenhuma conta aqui", systemImage: "key")
+                } description: {
+                    Text("Cole um link otpauth:// ou o segredo do site para começar.")
+                } actions: {
+                    Button("Adicionar conta (⌘N)", action: onAdd).buttonStyle(.borderedProminent)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        AccountRows(records: records, groups: groups, date: context.date, services: services)
+                            .padding(10)
+                    }
+                }
+            }
+            Divider()
+            Text("Clique copia o código · nos últimos 5 s copia o próximo · ⌘N adiciona conta")
+                .font(.subheadline)
+                .foregroundStyle(DS.Label.tertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+        }
+        .background(DS.Background.content)
+    }
+}
+
+/// Linhas da lista. Separado da view com @Query para poder ser renderizado em snapshots.
+struct AccountRows: View {
+    let records: [AccountRecord]
+    let groups: [GroupRecord]
+    let date: Date
+    let services: AppServices
+
+    var body: some View {
+        LazyVStack(spacing: 2) {
+            ForEach(records) { record in
+                AccountRow(record: record, display: services.display(for: record, at: date), groups: groups, services: services)
+            }
+        }
+    }
+}
+
+/// Linha de conta (Figma 07, componente Account Row).
+struct AccountRow: View {
+    let record: AccountRecord
+    let display: CodeDisplay?
+    let groups: [GroupRecord]
+    let services: AppServices
+    @State private var hovering = false
+    @State private var flash = false
+    @State private var confirmDelete = false
+
+    private var color: Color { GroupColor.named(record.group?.colorName ?? "gray").color }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ServiceIcon(title: record.title, color: color)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(record.title).font(.body.weight(.semibold)).foregroundStyle(DS.Label.primary)
+                if !record.subtitle.isEmpty {
+                    Text(record.subtitle).font(.callout).foregroundStyle(DS.Label.secondary)
+                }
+            }
+            .lineLimit(1)
+            Spacer(minLength: 12)
+            codeStack
+            trailing
+            Button { copy() } label: {
+                Image(systemName: "doc.on.doc")
+                    .frame(width: 26, height: 26)
+                    .background(hovering ? AnyShapeStyle(DS.Fill.primary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 6))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(DS.Label.secondary)
+            .help("Copiar código")
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 60)
+        .background(rowBackground, in: RoundedRectangle(cornerRadius: DS.Radius.m))
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture { copy() }
+        .contextMenu { menu }
+        .confirmationDialog("Excluir \(record.title)?", isPresented: $confirmDelete) {
+            Button("Excluir conta", role: .destructive) { try? services.library.delete(record) }
+        } message: {
+            Text("O segredo é apagado do Keychain. Sem ele você não gera mais códigos desta conta — confirme que o MFA foi desativado ou migrado no site.")
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Copia o código")
+    }
+
+    private var rowBackground: AnyShapeStyle {
+        if flash { return AnyShapeStyle(DS.Fill.selected) }
+        return hovering ? AnyShapeStyle(DS.Fill.secondary) : AnyShapeStyle(.clear)
+    }
+
+    @ViewBuilder private var codeStack: some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            if let display, let code = display.code {
+                Text(CodeFormat.grouped(code))
+                    .font(DS.Font.codeRow)
+                    .foregroundStyle(display.isExpiring ? AnyShapeStyle(DS.Timer.danger) : AnyShapeStyle(DS.code))
+                    .contentTransition(.numericText())
+                    .animation(.easeInOut(duration: 0.25), value: code)
+                if display.isExpiring, let next = display.next {
+                    Text("próximo  \(CodeFormat.grouped(next))")
+                        .font(DS.Font.codeSmall)
+                        .foregroundStyle(DS.Label.secondary)
+                        .transition(.opacity.combined(with: .offset(y: 4)))
+                }
+            } else if let counter = display?.hotpCounter {
+                Text("••• •••").font(DS.Font.codeRow).foregroundStyle(DS.Label.tertiary)
+                Text("HOTP #\(counter) · clique para gerar").font(DS.Font.codeSmall).foregroundStyle(DS.Label.secondary)
+            } else {
+                Text("segredo indisponível").font(.callout).foregroundStyle(DS.Timer.danger)
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: display?.isExpiring)
+    }
+
+    @ViewBuilder private var trailing: some View {
+        if let remaining = display?.remaining, let period = display?.period {
+            TimerRing(remaining: remaining, period: period).frame(width: 20, height: 20)
+        } else {
+            Image(systemName: "arrow.clockwise").foregroundStyle(DS.Label.tertiary).frame(width: 20, height: 20)
+        }
+    }
+
+    @ViewBuilder private var menu: some View {
+        Button("Copiar código") { copy() }
+        Menu("Mover para") {
+            ForEach(groups) { group in
+                Button(group.name) { services.library.move(record, to: group) }
+                    .disabled(group.id == record.group?.id)
+            }
+        }
+        Divider()
+        Button("Excluir conta…", role: .destructive) { confirmDelete = true }
+    }
+
+    private func copy() {
+        services.copyCode(record)
+        withAnimation(.easeOut(duration: 0.12)) { flash = true }
+        Task {
+            try? await Task.sleep(for: .milliseconds(160))
+            withAnimation(.easeOut(duration: 0.2)) { flash = false }
+        }
+    }
+}
+
+/// Entradas para a ferramenta Snapshots (renderiza a lista sem abrir o app).
+@MainActor
+public enum SnapshotViews {
+    public static func accountList(services: AppServices, date: Date) -> some View {
+        let groups = services.library.groups()
+        return AccountRows(records: services.library.accounts(), groups: groups, date: date, services: services)
+            .padding(10)
+            .frame(width: 660)
+            .background(DS.Background.content)
+            .environment(services)
+    }
+}
