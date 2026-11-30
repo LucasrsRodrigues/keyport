@@ -6,12 +6,14 @@ import Vault
 
 /// Ajustes (⌘,) — Figma 09: Geral, Segurança, Atalhos e Backup.
 struct SettingsView: View {
+    @AppStorage(AppSettings.settingsTab) private var tab = "general"
+
     var body: some View {
-        TabView {
-            GeneralSettings().tabItem { Label("Geral", systemImage: "gearshape") }
-            SecuritySettings().tabItem { Label("Segurança", systemImage: "lock") }
-            ShortcutSettings().tabItem { Label("Atalhos", systemImage: "keyboard") }
-            BackupSettings().tabItem { Label("Backup", systemImage: "archivebox") }
+        TabView(selection: $tab) {
+            GeneralSettings().tabItem { Label("Geral", systemImage: "gearshape") }.tag("general")
+            SecuritySettings().tabItem { Label("Segurança", systemImage: "lock") }.tag("security")
+            ShortcutSettings().tabItem { Label("Atalhos", systemImage: "keyboard") }.tag("shortcuts")
+            BackupSettings().tabItem { Label("Backup", systemImage: "archivebox") }.tag("backup")
         }
         .frame(width: 560)
         .fixedSize(horizontal: false, vertical: true)
@@ -45,6 +47,15 @@ private struct GeneralSettings: View {
                 Toggle("Oferecer QR/otpauth copiado", isOn: $offerClipboard)
                 Text("Ao abrir ou ativar o Keyport, se houver um link otpauth:// ou imagem de QR copiada, aparece “Adicionar conta copiada?”. Só lê nesse momento; nada em segundo plano.")
                     .font(.footnote).foregroundStyle(DS.Label.secondary)
+            }
+            Section {
+                LabeledContent("Saúde do cofre") {
+                    Button("Voltar a avisar contas sem códigos") {
+                        let n = services.library.resetNoRecoveryCodes()
+                        services.show(message: n == 0 ? "Nenhuma conta marcada “Não tem”" : "\(n) conta(s) voltaram ao alerta", systemImage: "lifepreserver")
+                    }
+                }
+                Text("Desfaz o “Não tem” do alerta de códigos de recuperação.").font(.footnote).foregroundStyle(DS.Label.secondary)
             }
             Section {
                 LabeledContent("Ícones dos serviços", value: "Cores de marca embutidas")

@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Cores de marca dos serviços mais comuns, embutidas no app (nada é buscado na internet).
-/// O ícone do serviço é o monograma nessa cor; sem correspondência, usa a cor do grupo.
-/// Os glifos das marcas (Simple Icons, CC0) entram quando o pacote for adicionado ao projeto.
+/// O ícone do serviço é o glifo da marca (Simple Icons, CC0 — ver BrandGlyphs) ou, sem glifo, o monograma
+/// nessa cor; sem correspondência, usa a cor do grupo.
 public enum IssuerCatalog {
     /// Chave = nome normalizado (minúsculas, sem espaços nem pontuação).
     static let colors: [String: UInt32] = [

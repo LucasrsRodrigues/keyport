@@ -163,3 +163,28 @@ extension KeyportMenuBarIcon {
         return image
     }()
 }
+
+/// Fundo da janela do .dmg (660×400, Figma 03 “Fundo do .dmg”). Os ícones ficam em (165,190) e (495,190),
+/// posicionados pelo scripts/release.sh; aqui só o fundo, a seta e as instruções.
+public struct KeyportDMGBackground: View {
+    public init() {}
+    public var body: some View {
+        ZStack(alignment: .topLeading) {
+            LinearGradient(colors: [indigo, Color(hex: 0x6D28D9)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Text("Arraste o Keyport para Aplicativos")
+                .font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 660).offset(y: 44)
+            Path { p in
+                p.move(to: CGPoint(x: 269, y: 190)); p.addLine(to: CGPoint(x: 389, y: 190))
+                p.move(to: CGPoint(x: 369, y: 172)); p.addLine(to: CGPoint(x: 391, y: 190)); p.addLine(to: CGPoint(x: 369, y: 208))
+            }
+            .stroke(amber, style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
+            Text("Na primeira abertura: Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim")
+                .font(.system(size: 12, weight: .medium)).foregroundStyle(Color(hex: 0xDDD6FE))
+                .frame(width: 660).offset(y: 336)
+            LinearGradient(colors: [violet, amber], startPoint: .leading, endPoint: .trailing)
+                .frame(width: 660, height: 6).offset(y: 394)
+        }
+        .frame(width: 660, height: 400, alignment: .topLeading)
+    }
+}

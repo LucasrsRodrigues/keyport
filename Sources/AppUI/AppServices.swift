@@ -50,6 +50,7 @@ public final class AppServices {
     public var clipboardOffer: ClipboardOffer?
     @ObservationIgnored var clipboardObserver: NSObjectProtocol?
     @ObservationIgnored var lastClipboardCheck = -1
+    @ObservationIgnored var lastHealth: VaultHealth?
 
     public struct Toast: Equatable, Identifiable {
         public let id = UUID()

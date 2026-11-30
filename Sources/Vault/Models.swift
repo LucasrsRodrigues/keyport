@@ -85,6 +85,9 @@ public final class AccountRecord {
     public var client: String = ""
     public var expiresAt: Date?
 
+    // Onda 10 — Saúde do cofre: o serviço não oferece códigos de recuperação (“Não tem”).
+    public var noRecoveryCodes: Bool = false
+
     public var hasPassword: Bool { passwordRef != nil }
     public var recoveryRemaining: Int { max(0, recoveryTotal - recoveryUsed) }
 

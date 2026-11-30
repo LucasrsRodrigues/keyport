@@ -3,3 +3,4 @@
 build.noindex/
 *.xcodeproj/
 .DS_Store
+dist/

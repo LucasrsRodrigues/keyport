@@ -45,4 +45,11 @@ MainActor.assumeIsolated {
     try? png(KeyportMenuBarIcon().foregroundStyle(.black).padding(3).background(.white), scale: 8)?
         .write(to: imagesDir.appendingPathComponent("menubar-icon.png"))
     print("✓ icon.png, banner.png, menubar-icon.png em \(imagesDir.path)")
+
+    // Fundo do .dmg em 1x e 2x (o release.sh junta os dois num TIFF para telas Retina).
+    let dmgDir = URL(fileURLWithPath: "scripts/dmg")
+    try? fm.createDirectory(at: dmgDir, withIntermediateDirectories: true)
+    try? png(KeyportDMGBackground(), scale: 1)?.write(to: dmgDir.appendingPathComponent("background.png"))
+    try? png(KeyportDMGBackground(), scale: 2)?.write(to: dmgDir.appendingPathComponent("background@2x.png"))
+    print("✓ fundo do .dmg em \(dmgDir.path)")
 }

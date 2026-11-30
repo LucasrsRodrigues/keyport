@@ -50,3 +50,11 @@ import Testing
     Clipboard.clearIfUnchanged(pb.changeCount, pasteboard: pb)
     #expect(pb.string(forType: .string) == nil)
 }
+
+@Test @MainActor func brandGlyphsMatchIssuers() {
+    #expect(IssuerCatalog.glyph(for: "GitHub") != nil)
+    #expect(IssuerCatalog.glyph(for: "GitHub Enterprise") != nil)
+    #expect(IssuerCatalog.glyph(for: "Google Workspace") != nil)
+    #expect(IssuerCatalog.glyph(for: "Cliente Sem Marca") == nil)
+    #expect(IssuerCatalog.glyph(for: "G") == nil)
+}

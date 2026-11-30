@@ -46,11 +46,13 @@ public struct TimerRing: View {
 
 /// Ícone do serviço: monograma na cor do grupo (fallback do pacote de ícones offline, Onda 2).
 public struct ServiceIcon: View {
+    let title: String
     let letter: String
     let color: Color
     let size: CGFloat
 
     public init(title: String, color: Color, size: CGFloat = 32) {
+        self.title = title
         letter = title.first.map { String($0).uppercased() } ?? "?"
         self.color = color
         self.size = size
@@ -60,11 +62,21 @@ public struct ServiceIcon: View {
         RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
             .fill(color.gradient)
             .frame(width: size, height: size)
-            .overlay(
-                Text(letter)
-                    .font(.system(size: size * 0.47, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-            )
+            .overlay {
+                // Glifo da marca (Simple Icons) quando existe; senão, a inicial.
+                if let glyph = IssuerCatalog.glyph(for: title) {
+                    Image(nsImage: glyph)
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .foregroundStyle(.white)
+                        .frame(width: size * 0.56, height: size * 0.56)
+                } else {
+                    Text(letter)
+                        .font(.system(size: size * 0.47, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                }
+            }
             .accessibilityHidden(true)
     }
 }

@@ -9,6 +9,8 @@ public enum SidebarSelection: Hashable, Sendable {
     case favorites
     case archived
     case group(UUID)
+    /// Saúde do cofre (Figma 11).
+    case health
 
     /// A conta aparece nesta seção da barra lateral?
     func contains(_ record: AccountRecord) -> Bool {
@@ -17,6 +19,7 @@ public enum SidebarSelection: Hashable, Sendable {
         case .favorites: record.isFavorite && !record.archived
         case .archived: record.archived
         case .group(let id): !record.archived && record.group?.id == id
+        case .health: false
         }
     }
 }
@@ -63,7 +66,17 @@ struct RootView: View {
         case .favorites: "Favoritos"
         case .archived: "Arquivadas"
         case .group: selectedGroup?.name ?? "Grupo"
+        case .health: "Saúde do cofre"
         }
+    }
+
+    private var subtitle: String {
+        if selection == .health {
+            let health = services.health()
+            if health.isHealthy { return "Tudo certo" }
+            return (health.count == 1 ? "1 alerta" : "\(health.count) alertas") + (health.important > 0 ? " · \(health.important) importante\(health.important == 1 ? "" : "s")" : "")
+        }
+        return visibleCount == 1 ? "1 conta" : "\(visibleCount) contas"
     }
 
     var body: some View {
@@ -71,9 +84,19 @@ struct RootView: View {
             SidebarView(selection: $selection, groupEditor: $groupEditor)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 300)
         } detail: {
-            AccountListView(selection: selection ?? .all, search: search, selectedAccountID: $selectedAccountID, onAdd: { showAdd = true })
+            Group {
+                if selection == .health {
+                    HealthView(onShow: { id in
+                        selection = .all
+                        selectedAccountID = id
+                        showInspector = true
+                    })
+                } else {
+                    AccountListView(selection: selection ?? .all, search: search, selectedAccountID: $selectedAccountID, onAdd: { showAdd = true })
+                }
+            }
                 .navigationTitle(title)
-                .navigationSubtitle(visibleCount == 1 ? "1 conta" : "\(visibleCount) contas")
+                .navigationSubtitle(subtitle)
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         Button { importRequest = ImportRequest() } label: { Label("Importar", systemImage: "square.and.arrow.down") }
@@ -91,7 +114,7 @@ struct RootView: View {
                     if let offer = services.clipboardOffer, !services.isLocked { clipboardBanner(offer) }
                 }
                 .animation(.easeOut(duration: 0.16), value: services.clipboardOffer)
-                .inspector(isPresented: $showInspector) {
+                .inspector(isPresented: Binding(get: { showInspector && selection != .health }, set: { showInspector = $0 })) {
                     InspectorView(accountID: selectedAccountID)
                         .inspectorColumnWidth(min: 300, ideal: 350, max: 440)
                         .toolbar {

@@ -65,6 +65,37 @@ struct SidebarView: View {
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 0) {
+                healthItem
+                newGroupButton
+            }
+        }
+    }
+
+    /// Saúde do cofre fixa no rodapé (Figma 11 [1]): badge com o nº de alertas, some quando zera.
+    private var healthItem: some View {
+        let _ = accounts.count
+        let count = services.health().count
+        let selected = selection == .health
+        return Button { selection = .health } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "waveform.path.ecg").foregroundStyle(count > 0 ? DS.Timer.danger : DS.Timer.ok).frame(width: 18)
+                Text("Saúde do cofre").foregroundStyle(DS.Label.primary)
+                Spacer()
+                if count > 0 { Text("\(count)").font(.callout.monospacedDigit()).foregroundStyle(DS.Label.secondary) }
+            }
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(selected ? AnyShapeStyle(DS.Fill.selected) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut("h", modifiers: [.command, .shift])
+        .help("Saúde do cofre (⇧⌘H)")
+        .padding(.horizontal, 10)
+        .padding(.top, 6)
+    }
+
+    private var newGroupButton: some View {
             Button {
                 groupEditor = .new
             } label: {
@@ -75,7 +106,6 @@ struct SidebarView: View {
             .foregroundStyle(DS.Label.secondary)
             .padding(.horizontal, 18)
             .padding(.vertical, 10)
-        }
     }
 
     private func move(from source: IndexSet, to destination: Int) {
