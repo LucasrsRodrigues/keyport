@@ -31,7 +31,8 @@ import Testing
     if case .invalid = AccountInput.parse("abc!") {} else { Issue.record("segredo inválido aceito") }
     if case .invalid = AccountInput.parse("AB") {} else { Issue.record("segredo curto demais aceito") }
     if case .invalid(let m) = AccountInput.parse("otpauth://totp/X") { #expect(m.contains("secret")) } else { Issue.record() }
-    if case .invalid(let m) = AccountInput.parse("otpauth-migration://offline?data=AA") { #expect(m.contains("Google")) } else { Issue.record() }
+    // Exportação do Google: vai para a importação em lote.
+    #expect(AccountInput.parse(" otpauth-migration://offline?data=AA ") == .migration("otpauth-migration://offline?data=AA"))
 }
 
 @Test @MainActor func clipboardClearsOnlyIfUnchanged() {

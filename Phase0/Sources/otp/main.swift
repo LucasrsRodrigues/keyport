@@ -74,6 +74,19 @@ func run(_ args: [String]) async throws {
         try QR.savePNG(try QR.make(args[1]), to: args[2])
         print("QR salvo em \(args[2])")
 
+    case "make-migration-batches":
+        // Exportação do Google em 2 QRs (lotes), para testar a importação em lote.
+        guard args.count == 2 else { throw CLIError(usage) }
+        let a = [OTPAccount(issuer: "GitHub", name: "lucasrs", secret: Base32.decode("JBSWY3DPEHPK3PXP")!),
+                 OTPAccount(issuer: "Discord", name: "lucasrs#0420", secret: Data((0..<10).map { UInt8($0 * 7) }))]
+        let b = [OTPAccount(issuer: "Nubank", name: "teste", secret: Data((0..<20).map { UInt8($0) }), algorithm: .sha256, digits: 8),
+                 OTPAccount(issuer: "Steam", name: "lucasrs_game", secret: Data((0..<10).map { UInt8($0 * 3 + 1) }))]
+        for (i, accounts) in [a, b].enumerated() {
+            let path = "\(args[1])-lote\(i + 1).png"
+            try QR.savePNG(try QR.make(GoogleMigration.encode(accounts, batchSize: 2, batchIndex: i, batchID: 4242)), to: path)
+            print("lote \(i + 1) de 2 salvo em \(path)")
+        }
+
     case "make-migration":
         guard args.count == 2 else { throw CLIError(usage) }
         let accounts = [

@@ -29,6 +29,7 @@ struct RootView: View {
     @State private var selection: SidebarSelection? = .all
     @State private var showAdd = false
     @State private var groupEditor: GroupEditorTarget?
+    @State private var importRequest: ImportRequest?
 
     private var selectedGroup: GroupRecord? {
         if case .group(let id) = selection { return groups.first { $0.id == id } }
@@ -49,6 +50,11 @@ struct RootView: View {
                 .navigationSubtitle(visibleCount == 1 ? "1 conta" : "\(visibleCount) contas")
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
+                        Button { importRequest = ImportRequest() } label: { Label("Importar", systemImage: "square.and.arrow.down") }
+                            .keyboardShortcut("i", modifiers: [.command, .shift])
+                            .help("Importar contas de outro app (⇧⌘I)")
+                    }
+                    ToolbarItem(placement: .primaryAction) {
                         Button { showAdd = true } label: { Label("Adicionar conta", systemImage: "plus") }
                             .keyboardShortcut("n", modifiers: .command)
                             .help("Adicionar conta (⌘N)")
@@ -56,9 +62,19 @@ struct RootView: View {
                 }
         }
         .sheet(isPresented: $showAdd) {
-            AddAccountSheet(preferredGroupID: selectedGroup?.id) { record in
+            AddAccountSheet(preferredGroupID: selectedGroup?.id, onAdded: { record in
                 if let id = record.group?.id, selection != .all { selection = .group(id) }
-            }
+            }, onImport: { payloads in
+                // Fecha “Adicionar” e abre a importação com os QRs já lidos.
+                showAdd = false
+                Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    importRequest = ImportRequest(payloads: payloads)
+                }
+            })
+        }
+        .sheet(item: $importRequest) { request in
+            ImportSheet(request: request)
         }
         .sheet(item: $groupEditor) { target in
             GroupEditorSheet(target: target) { deletedID in

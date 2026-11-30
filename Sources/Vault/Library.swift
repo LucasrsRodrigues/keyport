@@ -129,6 +129,12 @@ public final class Library {
         return (otp.code(at: date), false)
     }
 
+    /// Conta já cadastrada (inclusive arquivada) com a mesma semente, para avisar de duplicada.
+    public func findDuplicate(secret: Data) -> AccountRecord? {
+        let all = (try? context.fetch(FetchDescriptor<AccountRecord>())) ?? []
+        return all.first { (try? otp(for: $0).secret) == secret }
+    }
+
     public func move(_ record: AccountRecord, to group: GroupRecord) {
         record.group = group
         try? context.save()

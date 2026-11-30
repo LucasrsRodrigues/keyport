@@ -77,7 +77,8 @@ struct AccountRow: View {
     @State private var flash = false
     @State private var confirmDelete = false
 
-    private var color: Color { GroupColor.named(record.group?.colorName ?? "gray").color }
+    /// Cor de marca do serviço (embutida) ou, sem correspondência, a cor do grupo.
+    private var color: Color { IssuerCatalog.color(for: record.issuer) ?? GroupColor.named(record.group?.colorName ?? "gray").color }
 
     var body: some View {
         HStack(spacing: 12) {

@@ -118,3 +118,11 @@ private let github = OTPAccount(issuer: "GitHub", name: "lucas@empresa.com", sec
     let c = try library.add(OTPAccount(issuer: "C", name: "", secret: Data([1, 2, 3, 4, 7])), to: empresa)
     #expect(library.accounts().map(\.id) == [b.id, c.id, a.id])
 }
+
+@Test @MainActor func findsDuplicateBySecret() throws {
+    let (library, _) = try makeLibrary()
+    library.ensureDefaultGroups()
+    let record = try library.add(github, to: library.groups()[0])
+    #expect(library.findDuplicate(secret: github.secret)?.id == record.id)
+    #expect(library.findDuplicate(secret: Data([9, 9, 9])) == nil)
+}
