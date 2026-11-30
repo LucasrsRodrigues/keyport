@@ -41,6 +41,23 @@ public final class AppServices {
         }
     }
 
+    public func copyEmail(_ record: AccountRecord) {
+        guard !record.email.isEmpty else { return }
+        Clipboard.copy(record.email, clearAfter: clipboardClearAfter)
+        show(message: "E-mail do \(record.title) copiado", detail: "limpa em \(clipboardClearAfter)s", systemImage: "envelope")
+    }
+
+    /// Copia a senha (sempre pede Touch ID — Figma 01 [8]).
+    public func copyPassword(_ record: AccountRecord) async {
+        do {
+            guard let password = try await library.password(for: record) else { return }
+            Clipboard.copy(password, clearAfter: clipboardClearAfter)
+            show(message: "Senha do \(record.title) copiada", detail: "limpa em \(clipboardClearAfter)s", systemImage: "key")
+        } catch {
+            show(message: "Senha não copiada", detail: "Touch ID cancelado", systemImage: "exclamationmark.triangle")
+        }
+    }
+
     /// Código atual, próximo e segundos restantes para desenhar a linha. `nil` se o segredo não puder ser lido.
     public func display(for record: AccountRecord, at date: Date) -> CodeDisplay? {
         guard let otp = try? library.otp(for: record) else { return nil }

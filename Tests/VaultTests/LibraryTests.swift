@@ -126,3 +126,58 @@ private let github = OTPAccount(issuer: "GitHub", name: "lucas@empresa.com", sec
     #expect(library.findDuplicate(secret: github.secret)?.id == record.id)
     #expect(library.findDuplicate(secret: Data([9, 9, 9])) == nil)
 }
+
+@Test func parseRecoveryCodes() {
+    let pasted = """
+    Seus códigos de recuperação:
+    1. a7f3-9k2d   2. m4p8-x1qz
+    3) t9w2-c6vn, h3j7-r8bs; a7f3-9k2d
+    12345678
+    """
+    #expect(RecoveryCode.parse(pasted).map(\.code) == ["a7f3-9k2d", "m4p8-x1qz", "t9w2-c6vn", "h3j7-r8bs", "12345678"])
+    #expect(RecoveryCode.parse("").isEmpty)
+}
+
+@Test @MainActor func passwordNeedsPresenceAndCanBeRemoved() async throws {
+    let (library, vault) = try makeLibrary()
+    library.ensureDefaultGroups()
+    let record = try library.add(github, to: library.groups()[0])
+    try library.setPassword("s3nh@", for: record)
+    #expect(record.hasPassword)
+    #expect(try await library.password(for: record) == "s3nh@")
+    try library.setPassword("nova", for: record)
+    #expect(try await library.password(for: record) == "nova")
+    vault.allowPresence = false // Touch ID recusado
+    await #expect(throws: VaultError.authenticationFailed) { try await library.password(for: record) }
+    try library.setPassword(nil, for: record)
+    #expect(!record.hasPassword && vault.count == 1)
+}
+
+@Test @MainActor func recoveryCodesKeepCountsOutsideTheVault() async throws {
+    let (library, vault) = try makeLibrary()
+    library.ensureDefaultGroups()
+    let record = try library.add(github, to: library.groups()[0])
+    var codes = RecoveryCode.parse("aaaa-1111 bbbb-2222 cccc-3333")
+    codes[0].usedAt = Date()
+    try library.setRecoveryCodes(codes, for: record)
+    #expect(record.recoveryTotal == 3 && record.recoveryRemaining == 2)
+    #expect(try await library.recoveryCodes(for: record) == codes)
+    try library.delete(record)
+    #expect(vault.count == 0) // semente e códigos apagados juntos
+}
+
+@Test @MainActor func archiveFavoritesAndSearch() throws {
+    let (library, _) = try makeLibrary()
+    library.ensureDefaultGroups()
+    let record = try library.add(github, to: library.groups()[0])
+    record.email = "qa@acme.test"
+    record.url = "https://staging.acme.test/login"
+    library.setFavorite(record, true)
+    #expect(record.isFavorite)
+    library.setArchived(record, true)
+    #expect(library.accounts().isEmpty && library.allAccounts().count == 1)
+    #expect(AccountSearch.matches(record, query: "acme staging"))
+    #expect(AccountSearch.matches(record, query: "GIT"))
+    #expect(AccountSearch.matches(record, query: "empresa")) // nome do grupo
+    #expect(!AccountSearch.matches(record, query: "gitlab"))
+}

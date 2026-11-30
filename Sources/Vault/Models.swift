@@ -75,6 +75,12 @@ public final class AccountRecord {
     public var notes: String = ""
     public var passwordRef: String?
     public var recoveryRef: String?
+    /// Contagem dos códigos de recuperação (não é segredo): mostra “restam N” sem pedir Touch ID.
+    public var recoveryTotal: Int = 0
+    public var recoveryUsed: Int = 0
+
+    public var hasPassword: Bool { passwordRef != nil }
+    public var recoveryRemaining: Int { max(0, recoveryTotal - recoveryUsed) }
 
     public var group: GroupRecord?
 

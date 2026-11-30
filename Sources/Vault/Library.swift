@@ -149,6 +149,70 @@ public final class Library {
         try context.save()
     }
 
+    // MARK: Onda 3 — favoritos, arquivo, credenciais
+
+    public func setFavorite(_ record: AccountRecord, _ value: Bool) {
+        record.isFavorite = value
+        try? context.save()
+    }
+
+    public func setArchived(_ record: AccountRecord, _ value: Bool) {
+        record.archived = value
+        try? context.save()
+    }
+
+    /// Todas as contas, inclusive arquivadas, na ordem de exibição.
+    public func allAccounts() -> [AccountRecord] {
+        Self.sorted((try? context.fetch(FetchDescriptor<AccountRecord>())) ?? [])
+    }
+
+    /// Grava (ou apaga, com nil/vazio) a senha opcional da conta. Fica no Keychain e sempre pede Touch ID para ler.
+    public func setPassword(_ password: String?, for record: AccountRecord) throws {
+        let value = password ?? ""
+        if value.isEmpty {
+            if let ref = record.passwordRef { try vault.delete(ref: ref) }
+            record.passwordRef = nil
+        } else if let ref = record.passwordRef {
+            try vault.update(Data(value.utf8), ref: ref)
+        } else {
+            record.passwordRef = try vault.store(Data(value.utf8), label: "senha de \(record.title)", requireUserPresence: true)
+        }
+        try context.save()
+    }
+
+    /// Lê a senha (pede Touch ID). Roda fora do MainActor para o prompt não travar a interface.
+    public func password(for record: AccountRecord) async throws -> String? {
+        guard let ref = record.passwordRef else { return nil }
+        let vault = self.vault, reason = "mostrar a senha de \(record.title)"
+        let data = try await Task.detached { try vault.read(ref: ref, reason: reason) }.value
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// Substitui os códigos de recuperação (lista vazia apaga). Pede Touch ID para ler, nunca para gravar.
+    public func setRecoveryCodes(_ codes: [RecoveryCode], for record: AccountRecord) throws {
+        if codes.isEmpty {
+            if let ref = record.recoveryRef { try vault.delete(ref: ref) }
+            record.recoveryRef = nil
+        } else {
+            let data = try JSONEncoder().encode(codes)
+            if let ref = record.recoveryRef {
+                try vault.update(data, ref: ref)
+            } else {
+                record.recoveryRef = try vault.store(data, label: "códigos de recuperação de \(record.title)", requireUserPresence: true)
+            }
+        }
+        record.recoveryTotal = codes.count
+        record.recoveryUsed = codes.filter(\.isUsed).count
+        try context.save()
+    }
+
+    public func recoveryCodes(for record: AccountRecord) async throws -> [RecoveryCode] {
+        guard let ref = record.recoveryRef else { return [] }
+        let vault = self.vault, reason = "ver os códigos de recuperação de \(record.title)"
+        let data = try await Task.detached { try vault.read(ref: ref, reason: reason) }.value
+        return try JSONDecoder().decode([RecoveryCode].self, from: data)
+    }
+
     /// Esquece as sementes lidas (bloqueio do app, Onda 5).
     public func forgetSecrets() { secretCache.removeAll() }
 }

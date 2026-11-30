@@ -6,7 +6,19 @@ import Vault
 /// Item selecionado na barra lateral.
 public enum SidebarSelection: Hashable, Sendable {
     case all
+    case favorites
+    case archived
     case group(UUID)
+
+    /// A conta aparece nesta seção da barra lateral?
+    func contains(_ record: AccountRecord) -> Bool {
+        switch self {
+        case .all: !record.archived
+        case .favorites: record.isFavorite && !record.archived
+        case .archived: record.archived
+        case .group(let id): !record.archived && record.group?.id == id
+        }
+    }
 }
 
 /// Sheet de grupo: novo ou edição de um existente.
@@ -30,6 +42,9 @@ struct RootView: View {
     @State private var showAdd = false
     @State private var groupEditor: GroupEditorTarget?
     @State private var importRequest: ImportRequest?
+    @State private var selectedAccountID: UUID?
+    @State private var search = ""
+    @State private var showInspector = true
 
     private var selectedGroup: GroupRecord? {
         if case .group(let id) = selection { return groups.first { $0.id == id } }
@@ -37,7 +52,16 @@ struct RootView: View {
     }
 
     private var visibleCount: Int {
-        accounts.filter { !$0.archived && (selectedGroup == nil || $0.group?.id == selectedGroup?.id) }.count
+        accounts.filter { (selection ?? .all).contains($0) }.count
+    }
+
+    private var title: String {
+        switch selection ?? .all {
+        case .all: "Todas as contas"
+        case .favorites: "Favoritos"
+        case .archived: "Arquivadas"
+        case .group: selectedGroup?.name ?? "Grupo"
+        }
     }
 
     var body: some View {
@@ -45,8 +69,8 @@ struct RootView: View {
             SidebarView(selection: $selection, groupEditor: $groupEditor)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 300)
         } detail: {
-            AccountListView(selection: selection ?? .all, onAdd: { showAdd = true })
-                .navigationTitle(selectedGroup?.name ?? "Todas as contas")
+            AccountListView(selection: selection ?? .all, search: search, selectedAccountID: $selectedAccountID, onAdd: { showAdd = true })
+                .navigationTitle(title)
                 .navigationSubtitle(visibleCount == 1 ? "1 conta" : "\(visibleCount) contas")
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
@@ -59,6 +83,18 @@ struct RootView: View {
                             .keyboardShortcut("n", modifiers: .command)
                             .help("Adicionar conta (⌘N)")
                     }
+                }
+                .searchable(text: $search, placement: .toolbar, prompt: "Buscar")
+                .inspector(isPresented: $showInspector) {
+                    InspectorView(accountID: selectedAccountID)
+                        .inspectorColumnWidth(min: 300, ideal: 350, max: 440)
+                        .toolbar {
+                            ToolbarItem {
+                                Button { showInspector.toggle() } label: { Label("Detalhes", systemImage: "sidebar.right") }
+                                    .keyboardShortcut("i", modifiers: [.command, .option])
+                                    .help("Mostrar/ocultar detalhes (⌥⌘I)")
+                            }
+                        }
                 }
         }
         .sheet(isPresented: $showAdd) {
@@ -90,4 +126,8 @@ struct RootView: View {
             }
         }
     }
+}
+
+extension SidebarSelection {
+    var isGroup: Bool { if case .group = self { true } else { false } }
 }

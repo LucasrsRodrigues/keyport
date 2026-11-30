@@ -8,21 +8,25 @@ import Vault
 struct AccountListView: View {
     @Environment(AppServices.self) private var services
     let selection: SidebarSelection
+    let search: String
+    @Binding var selectedAccountID: UUID?
     let onAdd: () -> Void
     @Query(sort: [SortDescriptor(\AccountRecord.order), SortDescriptor(\AccountRecord.createdAt)]) private var all: [AccountRecord]
     @Query(sort: [SortDescriptor(\GroupRecord.order), SortDescriptor(\GroupRecord.createdAt)]) private var groups: [GroupRecord]
 
     private var records: [AccountRecord] {
-        Library.sorted(all.filter { record in
-            guard !record.archived else { return false }
-            if case .group(let id) = selection { return record.group?.id == id }
-            return true
-        })
+        Library.sorted(all.filter { selection.contains($0) && AccountSearch.matches($0, query: search) })
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            if records.isEmpty {
+            if records.isEmpty && !search.trimmed.isEmpty {
+                ContentUnavailableView.search(text: search)
+            } else if records.isEmpty && selection != .all && !(selection.isGroup) {
+                ContentUnavailableView(selection == .favorites ? "Nenhum favorito" : "Nada arquivado",
+                                       systemImage: selection == .favorites ? "star" : "archivebox",
+                                       description: Text(selection == .favorites ? "Marque contas com a estrela no painel de detalhes ou pelo menu de contexto." : "Contas arquivadas saem da lista e da barra de menu, mas o segredo continua guardado."))
+            } else if records.isEmpty {
                 ContentUnavailableView {
                     Label("Nenhuma conta aqui", systemImage: "key")
                 } description: {
@@ -34,13 +38,13 @@ struct AccountListView: View {
             } else {
                 ScrollView {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
-                        AccountRows(records: records, groups: groups, date: context.date, services: services)
+                        AccountRows(records: records, groups: groups, date: context.date, services: services, selectedID: $selectedAccountID)
                             .padding(10)
                     }
                 }
             }
             Divider()
-            Text("Clique copia o código · nos últimos 5 s copia o próximo · ⌘N adiciona conta")
+            Text("Clique copia o código e mostra os detalhes · arraste para um grupo para mover · ⌘F busca")
                 .font(.subheadline)
                 .foregroundStyle(DS.Label.tertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -57,11 +61,14 @@ struct AccountRows: View {
     let groups: [GroupRecord]
     let date: Date
     let services: AppServices
+    var selectedID: Binding<UUID?> = .constant(nil)
 
     var body: some View {
         LazyVStack(spacing: 2) {
             ForEach(records) { record in
-                AccountRow(record: record, display: services.display(for: record, at: date), groups: groups, services: services)
+                AccountRow(record: record, display: services.display(for: record, at: date), groups: groups, services: services,
+                           isSelected: selectedID.wrappedValue == record.id, onSelect: { selectedID.wrappedValue = record.id })
+                    .draggable(record.id.uuidString)
             }
         }
     }
@@ -73,6 +80,8 @@ struct AccountRow: View {
     let display: CodeDisplay?
     let groups: [GroupRecord]
     let services: AppServices
+    var isSelected = false
+    var onSelect: () -> Void = {}
     @State private var hovering = false
     @State private var flash = false
     @State private var confirmDelete = false
@@ -84,7 +93,11 @@ struct AccountRow: View {
         HStack(spacing: 12) {
             ServiceIcon(title: record.title, color: color)
             VStack(alignment: .leading, spacing: 2) {
-                Text(record.title).font(.body.weight(.semibold)).foregroundStyle(DS.Label.primary)
+                HStack(spacing: 4) {
+                    Text(record.title).font(.body.weight(.semibold)).foregroundStyle(DS.Label.primary)
+                    if record.isFavorite { Image(systemName: "star.fill").font(.caption2).foregroundStyle(DS.Timer.warn) }
+                    if record.hasPassword { Image(systemName: "key.fill").font(.caption2).foregroundStyle(DS.Label.tertiary).help("Tem senha guardada") }
+                }
                 if !record.subtitle.isEmpty {
                     Text(record.subtitle).font(.callout).foregroundStyle(DS.Label.secondary)
                 }
@@ -120,7 +133,7 @@ struct AccountRow: View {
     }
 
     private var rowBackground: AnyShapeStyle {
-        if flash { return AnyShapeStyle(DS.Fill.selected) }
+        if flash || isSelected { return AnyShapeStyle(DS.Fill.selected) }
         return hovering ? AnyShapeStyle(DS.Fill.secondary) : AnyShapeStyle(.clear)
     }
 
@@ -158,6 +171,11 @@ struct AccountRow: View {
 
     @ViewBuilder private var menu: some View {
         Button("Copiar código") { copy() }
+        if !record.email.isEmpty { Button("Copiar e-mail") { services.copyEmail(record) } }
+        if record.hasPassword { Button("Copiar senha") { Task { await services.copyPassword(record) } } }
+        Divider()
+        Button(record.isFavorite ? "Remover dos favoritos" : "Adicionar aos favoritos") { services.library.setFavorite(record, !record.isFavorite) }
+        Button(record.archived ? "Restaurar" : "Arquivar") { services.library.setArchived(record, !record.archived) }
         Menu("Mover para") {
             ForEach(groups) { group in
                 Button(group.name) { services.library.move(record, to: group) }
@@ -169,6 +187,7 @@ struct AccountRow: View {
     }
 
     private func copy() {
+        onSelect()
         services.copyCode(record)
         withAnimation(.easeOut(duration: 0.12)) { flash = true }
         Task {
