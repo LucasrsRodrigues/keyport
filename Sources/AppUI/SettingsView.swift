@@ -115,6 +115,7 @@ private struct SecuritySettings: View {
 private struct ShortcutSettings: View {
     @Environment(AppServices.self) private var services
     @AppStorage(AppSettings.launcherHotKey) private var hotKey = true
+    @AppStorage(AppSettings.spotlightEnabled) private var spotlight = true
     @State private var recording = false
     @State private var monitor: Any?
     @State private var label = AppSettings.launcherShortcut
@@ -138,6 +139,11 @@ private struct ShortcutSettings: View {
                     Label("Outro app já usa \(label). Escolha outra combinação.", systemImage: "exclamationmark.triangle").foregroundStyle(DS.Timer.warn)
                 }
             }
+            Section("Spotlight, Atalhos e Siri") {
+                Toggle("Ações do Keyport no ⌘ Espaço, Atalhos e Siri", isOn: $spotlight)
+                Text("“Copiar código / e-mail / senha” de uma conta. O índice guarda só serviço, conta e grupo; grupos podem sair individualmente (editar grupo).")
+                    .font(.footnote).foregroundStyle(DS.Label.secondary)
+            }
             Section("No launcher") {
                 LabeledContent("Copiar código", value: "↩")
                 LabeledContent("Copiar e-mail", value: "⌥↩")
@@ -154,6 +160,7 @@ private struct ShortcutSettings: View {
         }
         .formStyle(.grouped)
         .onChange(of: hotKey) { services.applyHotKeys() }
+        .onChange(of: spotlight) { services.scheduleSpotlightReindex(after: .zero) }
         .onDisappear(perform: stop)
     }
 

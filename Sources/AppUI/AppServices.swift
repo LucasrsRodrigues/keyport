@@ -32,6 +32,12 @@ public final class AppServices {
     @ObservationIgnored public var windowOpener: (() -> Void)?
     /// A barra de menu pediu “Adicionar conta…”: a janela abre a sheet.
     public var pendingAddAccount = false
+    /// O Spotlight pediu “Abrir no Keyport” desta conta: a janela seleciona.
+    public var pendingSelection: UUID?
+    /// Reindexa o Spotlight (registrado pelo alvo do app, onde vivem as App Intents).
+    @ObservationIgnored public var spotlightReindex: (@MainActor () async -> Void)?
+    @ObservationIgnored var spotlightTask: Task<Void, Never>?
+    @ObservationIgnored var spotlightObserver: NSObjectProtocol?
     /// Janela principal (registrada pela RootView), para saber onde mostrar o toast.
     @ObservationIgnored public weak var mainWindow: NSWindow?
     /// Outro app já usa ⌘⇧2.

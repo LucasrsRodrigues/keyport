@@ -86,4 +86,5 @@ Figma: https://www.figma.com/design/PpFBNYpTUkFIHGOBBHlxvN (telas 01–05 + spec
 1. **Fase 0** (em andamento 2026-11-30, ver `Phase0/README.md`): OTPKit pronto e testado; Spotlight com ad-hoc confirmado; falta só o teste manual do QR da tela.
    Escopo original: pacote `OTPKit` + testes com vetores das RFCs 4226/6238; parser `otpauth://` e `otpauth-migration://`; protótipo de QR da tela; protótipo de App Intent no Spotlight com assinatura ad-hoc.
 2. **Figma:** arquivo novo com as páginas padrão (00 — Cover … 09 — Approval); telas: janela com grupos, barra de menu/launcher, adicionar conta, ajustes de grupo, importação; spec de interações em cada tela.
-3. **Implementação em ondas:** ver `ONDAS.md` (5 ondas do MVP).
+3. **Implementação em ondas:** ver `ONDAS.md` (5 ondas do MVP, concluídas em 30/11/2026).
+4. **v1:** ver `V1.md` (ondas 6–10).

@@ -129,6 +129,14 @@ struct RootView: View {
             // Bloqueou: fecha sheets abertas para não deixar nada por cima da tela de bloqueio.
             if services.isLocked { showAdd = false; importRequest = nil; groupEditor = nil }
         }
+        .onChange(of: services.pendingSelection) {
+            if let id = services.pendingSelection {
+                selection = .all
+                selectedAccountID = id
+                showInspector = true
+                services.pendingSelection = nil
+            }
+        }
         .onChange(of: services.pendingAddAccount) {
             if services.pendingAddAccount { showAdd = true; services.pendingAddAccount = false }
         }
@@ -137,6 +145,7 @@ struct RootView: View {
             if services.windowOpener == nil { services.windowOpener = { openWindow(id: "main") } }
             services.applyHotKeys()
             if services.pendingAddAccount { showAdd = true; services.pendingAddAccount = false }
+            if let id = services.pendingSelection { selectedAccountID = id; services.pendingSelection = nil }
         }
         .overlay(alignment: .bottom) {
             if let toast = services.toast {

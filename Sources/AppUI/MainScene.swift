@@ -11,17 +11,9 @@ public struct MainScene: Scene {
 
     @MainActor
     public init() {
-        do {
-            let c = try LibraryStore.makeContainer()
-            container = c
-            let services = AppServices(container: c)
-            services.library.ensureDefaultGroups()
-            services.startSecurityMonitors()
-            services.backup.start()
-            _services = State(initialValue: services)
-        } catch {
-            fatalError("Não foi possível abrir a biblioteca do Keyport: \(error)")
-        }
+        let services = AppServices.shared
+        container = services.container
+        _services = State(initialValue: services)
     }
 
     public var body: some Scene {

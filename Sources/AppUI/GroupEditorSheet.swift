@@ -16,6 +16,7 @@ struct GroupEditorSheet: View {
     @State private var color = GroupColor.blue
     @State private var icon = "folder"
     @State private var showInMenuBar = true
+    @State private var showInSpotlight = true
     @State private var protection = GroupProtection.none
     @State private var blur = false
     @State private var exporting = false
@@ -100,6 +101,14 @@ struct GroupEditorSheet: View {
             }
             .toggleStyle(.switch)
 
+            Toggle(isOn: $showInSpotlight) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Mostrar no Spotlight (⌘ Espaço)")
+                    Text("Indexa só serviço e grupo. Desligado = removido do índice na hora.").font(.subheadline).foregroundStyle(DS.Label.secondary)
+                }
+            }
+            .toggleStyle(.switch)
+
             if let error { Text(error).font(.callout).foregroundStyle(DS.Timer.danger) }
 
             HStack {
@@ -158,6 +167,7 @@ struct GroupEditorSheet: View {
         showInMenuBar = group.showInMenuBar
         protection = GroupProtection(rawValue: group.protection) ?? .none
         blur = group.blurCodesUntilHover
+        showInSpotlight = group.showInSpotlight
     }
 
     private var protectionHint: String {
@@ -187,6 +197,7 @@ struct GroupEditorSheet: View {
         if let group = editing {
             group.protection = protection.rawValue
             group.blurCodesUntilHover = blur
+            group.showInSpotlight = showInSpotlight
             group.name = trimmed
             group.colorName = color.rawValue
             group.iconName = icon
@@ -197,6 +208,7 @@ struct GroupEditorSheet: View {
             group.showInMenuBar = showInMenuBar
             group.protection = protection.rawValue
             group.blurCodesUntilHover = blur
+            group.showInSpotlight = showInSpotlight
             try? services.library.context.save()
         }
         onDone(nil)
