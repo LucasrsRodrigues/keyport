@@ -1,0 +1,42 @@
+# Prova da Fase 0: App Intents do Keyport aparecem no Spotlight com assinatura ad-hoc?
+# Gerar: xcodegen generate   ·   Compilar: ver Phase0/README.md
+name: IntentLab
+options:
+  bundleIdPrefix: app.keyport
+  deploymentTarget:
+    macOS: "15.0"
+packages:
+  KeyportKit:
+    path: ../..
+targets:
+  IntentLab:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+    dependencies:
+      - package: KeyportKit
+        product: OTPKit
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Keyport IntentLab
+        CFBundleShortVersionString: "0.0.1"
+        CFBundleVersion: "1"
+        LSMinimumSystemVersion: "15.0"
+    settings:
+      base:
+        PRODUCT_NAME: Keyport IntentLab
+        PRODUCT_BUNDLE_IDENTIFIER: app.keyport.intentlab
+        SWIFT_VERSION: "6.0"
+        ENABLE_HARDENED_RUNTIME: YES
+        # Igual ao Shellport: sem conta de desenvolvedor, assinatura ad-hoc.
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        GENERATE_INFOPLIST_FILE: NO
+schemes:
+  IntentLab:
+    build:
+      targets:
+        IntentLab: all
