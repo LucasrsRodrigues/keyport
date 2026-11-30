@@ -1,4 +1,5 @@
 import Foundation
+import Importers
 import OTPKit
 
 /// Junta o que foi lido para a importação (Figma 06a): lotes da exportação do Google, QRs avulsos,
@@ -11,6 +12,12 @@ public struct ImportCollector: Sendable {
         public var groupID: UUID?
         /// Título da conta que já existe no Keyport com o mesmo segredo.
         public var duplicateOf: String?
+        /// Credenciais que vieram junto (Bitwarden, 1Password) e notas.
+        public var email = ""
+        public var password: String?
+        public var url = ""
+        public var notes = ""
+        public var hasCredentials: Bool { !email.isEmpty || password != nil }
     }
 
     public enum Outcome: Equatable, Sendable {
@@ -72,11 +79,27 @@ public struct ImportCollector: Sendable {
         return .notMFA
     }
 
+    /// Junta o que foi lido de um arquivo de outro app. Devolve quantas contas novas entraram na lista.
+    @discardableResult
+    public mutating func ingest(_ result: ImportResult, defaultGroup: UUID?, existing: (Data) -> String?) -> Int {
+        var added = 0
+        for imported in result.accounts where append(imported.otp, defaultGroup: defaultGroup, existing: existing, extras: imported) { added += 1 }
+        skipped += result.skipped
+        return added
+    }
+
     /// Adiciona se o segredo ainda não estiver na lista; duplicada do cofre entra desmarcada.
-    private mutating func append(_ account: OTPAccount, defaultGroup: UUID?, existing: (Data) -> String?) -> Bool {
+    private mutating func append(_ account: OTPAccount, defaultGroup: UUID?, existing: (Data) -> String?, extras: ImportedAccount? = nil) -> Bool {
         guard !items.contains(where: { $0.account.secret == account.secret && $0.account.kind.period == account.kind.period }) else { return false }
         let duplicate = existing(account.secret)
-        items.append(Item(account: account, include: duplicate == nil, groupID: defaultGroup, duplicateOf: duplicate))
+        var item = Item(account: account, include: duplicate == nil, groupID: defaultGroup, duplicateOf: duplicate)
+        if let extras {
+            item.email = extras.email
+            item.password = extras.password
+            item.url = extras.url
+            item.notes = extras.notes
+        }
+        items.append(item)
         return true
     }
 

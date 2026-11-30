@@ -1,8 +1,10 @@
 import AppKit
 import DesignSystem
+import Importers
 import OTPKit
 import SwiftData
 import SwiftUI
+import UniformTypeIdentifiers
 import Vault
 
 /// Pedido para abrir a importação, com QRs já lidos (por exemplo, vindos de “Adicionar conta”).
@@ -11,7 +13,87 @@ struct ImportRequest: Identifiable {
     var payloads: [String] = []
 }
 
-/// Importar contas (Figma 06a). Nesta versão só a exportação do Google; as outras origens aparecem como “em breve”.
+/// De onde importar (Figma 06a).
+enum ImportSource: String, CaseIterable, Identifiable {
+    case google, proton, twoFAS, aegis, ente, bitwarden, onePassword, guided
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .google: "Google Authenticator"
+        case .proton: "Proton Authenticator"
+        case .twoFAS: "2FAS"
+        case .aegis: "Aegis"
+        case .ente: "Ente Auth"
+        case .bitwarden: "Bitwarden"
+        case .onePassword: "1Password"
+        case .guided: "Authy / Microsoft"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .google: "QR de exportação"
+        case .proton, .aegis, .bitwarden: "arquivo .json"
+        case .twoFAS: "arquivo .2fas"
+        case .ente: "arquivo .txt"
+        case .onePassword: "arquivo .1pux"
+        case .guided: "recadastro guiado"
+        }
+    }
+
+    var letter: String {
+        switch self {
+        case .google: "G"
+        case .proton: "P"
+        case .twoFAS: "2"
+        case .aegis: "A"
+        case .ente: "E"
+        case .bitwarden: "B"
+        case .onePassword: "1"
+        case .guided: "!"
+        }
+    }
+
+    var color: UInt32 {
+        switch self {
+        case .google: 0x4285F4
+        case .proton: 0x6D4AFF
+        case .twoFAS: 0xEC1C24
+        case .aegis: 0x005E9D
+        case .ente: 0xA75CFF
+        case .bitwarden: 0x175DDC
+        case .onePassword: 0x1A8CFF
+        case .guided: 0x8E8E93
+        }
+    }
+
+    /// Como exportar no outro app.
+    var howTo: String {
+        switch self {
+        case .google: "No celular: Google Authenticator → menu → Transferir contas → Exportar contas. Deixe o QR visível no Mac (espelhamento do iPhone) ou arraste uma foto do QR. Se forem vários QRs, leia um de cada vez."
+        case .proton: "No Proton Authenticator: Ajustes → Exportar. Exporte sem senha (o backup com senha usa Argon2, que o Keyport não lê)."
+        case .twoFAS: "No 2FAS: Ajustes → Backup → Exportar para arquivo. Com ou sem senha — se tiver, o Keyport pede aqui."
+        case .aegis: "No Aegis: Ajustes → Importar e exportar → Exportar, formato Aegis (.json). Cifrado ou não — se tiver senha, o Keyport pede aqui."
+        case .ente: "No Ente Auth: Ajustes → Dados → Exportar códigos → Texto simples (.txt)."
+        case .bitwarden: "No Bitwarden: Ferramentas → Exportar cofre → .json (ou .json protegido por senha). Usuário, senha e URL vêm junto com o MFA."
+        case .onePassword: "No 1Password para Mac: Arquivo → Exportar → escolha a conta → formato 1PUX. Usuário, senha e URL vêm junto com o MFA."
+        case .guided: "Authy e Microsoft Authenticator não exportam. O recadastro guiado ajuda a refazer o 2FA serviço por serviço, com o progresso salvo."
+        }
+    }
+
+    var fileTypes: [UTType] {
+        switch self {
+        case .proton, .aegis, .bitwarden: [.json]
+        case .twoFAS: [UTType(filenameExtension: "2fas") ?? .data, .json]
+        case .ente: [.plainText, .text]
+        case .onePassword: [UTType(filenameExtension: "1pux") ?? .data]
+        case .google, .guided: []
+        }
+    }
+}
+
+/// Importar contas (Figma 06a): exportação do Google por QR, arquivos de outros apps e recadastro guiado.
 struct ImportSheet: View {
     @Environment(AppServices.self) private var services
     @Environment(\.dismiss) private var dismiss
@@ -23,40 +105,40 @@ struct ImportSheet: View {
     @State private var message: (text: String, isError: Bool)?
     @State private var scanning = false
     @State private var dropTargeted = false
-
-    private let sources: [(name: String, detail: String, letter: String, color: UInt32, ready: Bool)] = [
-        ("Google Authenticator", "QR de exportação", "G", 0x4285F4, true),
-        ("Proton Authenticator", "em breve", "P", 0x6D4AFF, false),
-        ("2FAS", "em breve", "2", 0xEC1C24, false),
-        ("Aegis", "em breve", "A", 0x005E9D, false),
-        ("Ente Auth", "em breve", "E", 0xA75CFF, false),
-        ("Bitwarden", "em breve", "B", 0x175DDC, false),
-        ("1Password", "em breve", "1", 0x1A8CFF, false),
-        ("Authy / Microsoft", "recadastro guiado · em breve", "!", 0x8E8E93, false),
-    ]
+    @State private var source = ImportSource.google
+    @State private var lockedFile: (name: String, data: Data, format: ImportFormat)?
+    @State private var filePassword = ""
+    @State private var showGuide = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Importar contas").font(.title2.weight(.semibold))
             Text("1 · De onde?").font(.body.weight(.semibold)).foregroundStyle(DS.Label.secondary)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
-                ForEach(sources, id: \.name) { source in
+                ForEach(ImportSource.allCases) { option in
+                    let selected = option == source
                     HStack(spacing: 8) {
-                        ServiceIcon(title: source.letter, color: Color(hex: source.color), size: 20)
+                        ServiceIcon(title: option.letter, color: Color(hex: option.color), size: 20)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(source.name)
-                            Text(source.detail).font(.footnote).foregroundStyle(DS.Label.secondary)
+                            Text(option.name)
+                            Text(option.detail).font(.footnote).foregroundStyle(DS.Label.secondary)
                         }
                         Spacer()
                     }
                     .padding(.horizontal, 10).padding(.vertical, 7)
-                    .background(source.ready ? AnyShapeStyle(DS.Fill.selected) : AnyShapeStyle(DS.Fill.secondary), in: RoundedRectangle(cornerRadius: DS.Radius.m))
-                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.m).strokeBorder(source.ready ? DS.accent : .clear, lineWidth: 1.5))
-                    .opacity(source.ready ? 1 : 0.55)
+                    .background(selected ? AnyShapeStyle(DS.Fill.selected) : AnyShapeStyle(DS.Fill.secondary), in: RoundedRectangle(cornerRadius: DS.Radius.m))
+                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.m).strokeBorder(selected ? DS.accent : .clear, lineWidth: 1.5))
+                    .contentShape(Rectangle())
+                    .onTapGesture { select(option) }
+                    .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
                 }
             }
 
-            googleSource
+            switch source {
+            case .google: googleSource
+            case .guided: guidedSource
+            default: fileSource
+            }
 
             if !collector.items.isEmpty { review }
 
@@ -75,6 +157,115 @@ struct ImportSheet: View {
             ingest(request.payloads)
         }
         .onChange(of: defaultGroupID) { old, new in collector.changeDefaultGroup(from: old, to: new) }
+        .sheet(isPresented: $showGuide) { GuidedMigrationSheet() }
+    }
+
+    private func select(_ option: ImportSource) {
+        source = option
+        lockedFile = nil
+        filePassword = ""
+        message = nil
+    }
+
+    /// Arquivos de outros apps (Figma 06a [1][2]): escolher ou arrastar; senha pedida só se o arquivo for cifrado.
+    private var fileSource: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(source.howTo)
+                .font(.callout).foregroundStyle(DS.Label.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Escolher arquivo…", action: openFile).buttonStyle(.borderedProminent).disabled(scanning)
+                Text("ou arraste o arquivo aqui").font(.callout).foregroundStyle(DS.Label.tertiary)
+                if scanning { ProgressView().controlSize(.small) }
+                Spacer()
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(dropTargeted ? AnyShapeStyle(DS.Fill.selected) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: DS.Radius.m))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.m).strokeBorder(DS.separator, style: StrokeStyle(lineWidth: 1, dash: [5, 3])))
+            .onDrop(of: [.fileURL], isTargeted: $dropTargeted, perform: handleFileDrop)
+
+            if let locked = lockedFile {
+                HStack {
+                    Image(systemName: "lock.fill").foregroundStyle(DS.Label.secondary)
+                    Text("“\(locked.name)” tem senha:")
+                    SecureField("senha do backup do \(locked.format.rawValue)", text: $filePassword)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit(unlockFile)
+                    Button("Abrir", action: unlockFile).disabled(filePassword.isEmpty || scanning)
+                }
+                Text("A senha só é usada para abrir o arquivo; não fica guardada.").font(.footnote).foregroundStyle(DS.Label.tertiary)
+            }
+            if let message {
+                Text(message.text).font(.callout).foregroundStyle(message.isError ? DS.Timer.danger : DS.Label.secondary)
+            }
+        }
+    }
+
+    private var guidedSource: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(source.howTo).font(.callout).foregroundStyle(DS.Label.secondary).fixedSize(horizontal: false, vertical: true)
+            Button("Abrir recadastro guiado…") { showGuide = true }.buttonStyle(.borderedProminent)
+        }
+    }
+
+    private func openFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = source.fileTypes
+        panel.allowsOtherFileTypes = true
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        readFile(url)
+    }
+
+    private func handleFileDrop(_ providers: [NSItemProvider]) -> Bool {
+        guard let provider = providers.first(where: { $0.canLoadObject(ofClass: URL.self) }) else { return false }
+        _ = provider.loadObject(ofClass: URL.self) { url, _ in
+            guard let url else { return }
+            Task { @MainActor in readFile(url) }
+        }
+        return true
+    }
+
+    private func readFile(_ url: URL) {
+        guard let data = try? Data(contentsOf: url) else { message = ("Não consegui abrir “\(url.lastPathComponent)”.", true); return }
+        lockedFile = nil
+        filePassword = ""
+        parse(data, name: url.lastPathComponent, password: nil)
+    }
+
+    private func unlockFile() {
+        guard let locked = lockedFile, !filePassword.isEmpty else { return }
+        parse(locked.data, name: locked.name, password: filePassword)
+    }
+
+    /// Lê fora do MainActor (o scrypt do Aegis leva alguns segundos).
+    private func parse(_ data: Data, name: String, password: String?) {
+        scanning = true
+        message = nil
+        Task {
+            let outcome: Result<ImportResult, Error> = await Task.detached(priority: .userInitiated) {
+                Result { try Importers.read(data, password: password) }
+            }.value
+            scanning = false
+            switch outcome {
+            case .success(let result):
+                lockedFile = nil
+                filePassword = ""
+                let added = collector.ingest(result, defaultGroup: defaultGroupID) { secret in
+                    services.library.findDuplicate(secret: secret).map { "\($0.title) (\($0.group?.name ?? "sem grupo"))" }
+                }
+                let skipped = result.skipped.isEmpty ? "" : " \(result.skipped.count) ignorada(s)."
+                message = ("\(result.format.rawValue): \(added) conta(s) lida(s) de “\(name)”.\(skipped)", false)
+            case .failure(ImportError.needsPassword(let format)):
+                lockedFile = (name, data, format)
+                message = nil
+            case .failure(ImportError.wrongPassword):
+                message = ("Senha errada (ou arquivo corrompido).", true)
+            case .failure(let error):
+                message = ("\(error)", true)
+            }
+        }
     }
 
     private var googleSource: some View {
@@ -137,7 +328,7 @@ struct ImportSheet: View {
                     Label("Ignorada — \($0)", systemImage: "minus.circle").font(.callout).foregroundStyle(DS.Label.secondary)
                 }
             }
-            Text("Duplicadas (mesmo segredo de uma conta que já está no Keyport) vêm desmarcadas. O QR não é guardado.")
+            Text("Duplicadas (mesmo segredo de uma conta que já está no Keyport) vêm desmarcadas. O QR ou o arquivo original não são guardados.")
                 .font(.subheadline).foregroundStyle(DS.Label.tertiary)
         }
     }
@@ -153,6 +344,10 @@ struct ImportSheet: View {
                 if item.account.issuer != nil { Text(item.account.name).font(.footnote).foregroundStyle(DS.Label.secondary) }
             }
             .lineLimit(1)
+            if item.hasCredentials {
+                Image(systemName: "key.fill").font(.caption).foregroundStyle(DS.Label.tertiary)
+                    .help("Vem com \([item.email.isEmpty ? nil : "usuário", item.password == nil ? nil : "senha", item.url.isEmpty ? nil : "URL"].compactMap { $0 }.joined(separator: ", "))")
+            }
             Spacer()
             Picker("", selection: Binding(get: { item.groupID }, set: { collector.setGroup(item.id, $0) })) {
                 ForEach(groups) { Text($0.name).tag(Optional($0.id)) }
@@ -240,7 +435,14 @@ struct ImportSheet: View {
         for item in collector.items where item.include {
             guard let group = groups.first(where: { $0.id == (item.groupID ?? defaultGroupID) }) else { continue }
             do {
-                try services.library.add(item.account, to: group)
+                let record = try services.library.add(item.account, to: group)
+                if !item.email.isEmpty || !item.url.isEmpty || !item.notes.isEmpty {
+                    record.email = item.email
+                    record.url = item.url
+                    record.notes = item.notes
+                    try? services.library.context.save()
+                }
+                if let password = item.password { try services.library.setPassword(password, for: record) }
                 imported += 1
             } catch {
                 failures.append(item.account.issuer ?? item.account.name)

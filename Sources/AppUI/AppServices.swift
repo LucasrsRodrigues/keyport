@@ -127,8 +127,10 @@ public final class AppServices {
     public func show(message: String, detail: String? = nil, systemImage: String = "doc.on.clipboard") {
         toastTask?.cancel()
         let new = Toast(message: message, detail: detail, systemImage: systemImage)
+        // Sem NSApplication (testes): só guarda o toast.
+        guard let app = NSApp as NSApplication? else { toast = new; return }
         // Fora da janela (launcher, barra de menu, outro app na frente): toast flutuante na tela.
-        if !NSApp.isActive || mainWindow == nil || NSApp.keyWindow !== mainWindow {
+        if !app.isActive || mainWindow == nil || app.keyWindow !== mainWindow {
             FloatingToast.shared.show(new)
             return
         }
