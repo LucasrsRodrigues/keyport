@@ -28,6 +28,13 @@ public enum CopyField: Sendable {
     case code, email, password
 }
 
+/// Ação do launcher: copiar um campo, iniciar a sequência (⌘↩) ou digitar o código (⌃↩).
+public enum LauncherAction: Sendable, Equatable {
+    case copy(CopyField)
+    case sequence
+    case type
+}
+
 extension AppServices {
     /// Abre (ou traz para a frente) a janela principal, mesmo sem nenhuma janela aberta.
     public func showMainWindow() {
@@ -55,6 +62,34 @@ extension AppServices {
             library.markUsed(record)
             Task { await copyPassword(record) }
         }
+    }
+
+    /// Executa a ação escolhida no launcher (o painel já fechou e o foco voltou ao outro app).
+    public func launcherRun(_ action: LauncherAction, _ record: AccountRecord) {
+        switch action {
+        case .copy(let field): launcherCopy(field, record)
+        case .sequence: Task { await sequence.start(record) }
+        case .type: Task { await typeCode(record) }
+        }
+    }
+
+    /// “Digitar código” (Figma 01, rodapé do painel): digita no campo em foco, para sites que bloqueiam colar.
+    public func typeCode(_ record: AccountRecord) async {
+        guard Accessibility.isTrusted else {
+            Accessibility.requestIfNeeded()
+            show(message: "Permita o Keyport em Acessibilidade para digitar o código", detail: "Ajustes → Segurança", systemImage: "keyboard")
+            return
+        }
+        if needsAuthorization(record) {
+            guard await authorize(record, reason: "digitar o código de \(record.title)") else { return }
+        }
+        guard let (code, _) = try? library.codeToCopy(for: record, nextThreshold: AppSettings.flag(AppSettings.copyNextNearExpiry) ? 5 : 0) else { return }
+        // Vindo da janela do Keyport: esconde o app para o foco voltar ao campo do outro app.
+        if NSApp.isActive {
+            NSApp.hide(nil)
+            try? await Task.sleep(for: .milliseconds(350))
+        }
+        await Keystrokes.type(code)
     }
 
     /// ⌘⇧2 conforme os Ajustes. Avisa se outro app já usa a combinação.

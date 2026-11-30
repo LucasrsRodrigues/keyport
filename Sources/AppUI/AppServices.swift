@@ -25,6 +25,8 @@ public final class AppServices {
     @ObservationIgnored public var authenticator: any Authenticating
     @ObservationIgnored var unlocking = false
     @ObservationIgnored var idleTimer: Timer?
+    /// Sequência e-mail → senha → código (⌘↩ no launcher).
+    @ObservationIgnored public private(set) lazy var sequence = SequenceController(services: self)
     /// Exportar, restaurar e backup automático.
     @ObservationIgnored public private(set) lazy var backup = BackupManager(services: self)
     @ObservationIgnored private var toastTask: Task<Void, Never>?

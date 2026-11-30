@@ -58,6 +58,7 @@ private struct SecuritySettings: View {
     @AppStorage(AppSettings.lockWithScreen) private var lockWithScreen = true
     @AppStorage(AppSettings.hideFromCapture) private var hideFromCapture = true
     @State private var screenAccess = CGPreflightScreenCaptureAccess()
+    @State private var axTrusted = Accessibility.isTrusted
     @State private var error: String?
 
     var body: some View {
@@ -78,6 +79,16 @@ private struct SecuritySettings: View {
                     .font(.footnote).foregroundStyle(DS.Label.secondary)
             }
             Section("Permissões") {
+                LabeledContent("Acessibilidade") {
+                    HStack {
+                        Label(axTrusted ? "Permitida" : "Não permitida", systemImage: axTrusted ? "checkmark" : "exclamationmark.triangle")
+                            .foregroundStyle(axTrusted ? DS.Timer.ok : DS.Timer.warn)
+                        Button(axTrusted ? "Abrir Ajustes…" : "Permitir…") {
+                            if axTrusted { Accessibility.openSettings() } else { axTrusted = Accessibility.requestIfNeeded() }
+                        }
+                    }
+                }
+                Text("Necessária para “Digitar código” e para o ⌃⌘V da sequência colar sozinho.").font(.footnote).foregroundStyle(DS.Label.secondary)
                 LabeledContent("Gravação de Tela") {
                     HStack {
                         Label(screenAccess ? "Permitida" : "Não solicitada", systemImage: screenAccess ? "checkmark" : "exclamationmark.triangle")
@@ -90,7 +101,10 @@ private struct SecuritySettings: View {
             if let error { Text(error).foregroundStyle(DS.Timer.danger) }
         }
         .formStyle(.grouped)
-        .onAppear { screenAccess = CGPreflightScreenCaptureAccess() }
+        .onAppear { screenAccess = CGPreflightScreenCaptureAccess(); axTrusted = Accessibility.isTrusted }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            screenAccess = CGPreflightScreenCaptureAccess(); axTrusted = Accessibility.isTrusted
+        }
     }
 
     /// Mudar qualquer ajuste de segurança exige Touch ID (Figma 09 [3]).
@@ -148,6 +162,8 @@ private struct ShortcutSettings: View {
                 LabeledContent("Copiar código", value: "↩")
                 LabeledContent("Copiar e-mail", value: "⌥↩")
                 LabeledContent("Copiar senha", value: "⇧↩")
+                LabeledContent("Sequência e-mail → senha → código", value: "⌘↩ · depois ⌃⌘V")
+                LabeledContent("Digitar código", value: "⌃↩")
                 LabeledContent("Copiar direto", value: "⌘1 … ⌘9")
             }
             Section("No app") {

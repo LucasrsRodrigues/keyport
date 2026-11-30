@@ -141,6 +141,15 @@ private struct InspectorContent: View {
                         .buttonStyle(.borderedProminent)
                     if !record.email.isEmpty { Button("E-mail") { services.copyEmail(record) }.help("Copiar e-mail") }
                     if record.hasPassword { Button("Senha") { Task { await services.copyPassword(record) } }.help("Copiar senha (Touch ID)") }
+                    Spacer()
+                    Menu {
+                        Button("Sequência e-mail → senha → código") { Task { await services.sequence.start(record) } }
+                            .disabled(record.email.isEmpty && !record.hasPassword)
+                        Button("Digitar código no app anterior") { Task { await services.typeCode(record) } }
+                    } label: { Image(systemName: "keyboard") }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .help("Sequência (⌃⌘V cola e avança) e Digitar código")
                 }
             }
             .padding(14)

@@ -85,7 +85,7 @@ struct LauncherView: View {
                     .textFieldStyle(.plain)
                     .font(.title3)
                     .focused($focused)
-                    .onSubmit { activate(rows, field: fieldFromModifiers()) }
+                    .onSubmit { activate(rows, action: actionFromModifiers()) }
                 if !embedded { KeyCap("esc") }
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
@@ -107,7 +107,7 @@ struct LauncherView: View {
             }
             Divider()
             HStack(spacing: 14) {
-                hint("↩", "Código"); hint("⌥↩", "E-mail"); hint("⇧↩", "Senha"); hint("⌘1–9", "Direto")
+                hint("↩", "Código"); hint("⌥↩", "E-mail"); hint("⇧↩", "Senha"); hint("⌘↩", "Sequência"); hint("⌃↩", "Digitar")
                 Spacer()
             }
             .padding(.horizontal, 14).padding(.vertical, 9)
@@ -163,7 +163,7 @@ struct LauncherView: View {
                 LauncherRow(record: record, display: services.display(for: record, at: date),
                             highlighted: index == selected, shortcut: index < 9 ? index + 1 : nil)
                     .id(index)
-                    .onTapGesture { selected = index; activate(rows, field: .code) }
+                    .onTapGesture { selected = index; activate(rows, action: .copy(.code)) }
             }
         }
     }
@@ -175,7 +175,7 @@ struct LauncherView: View {
                 Button("") {
                     guard rows.indices.contains(n - 1) else { return }
                     selected = n - 1
-                    activate(rows, field: .code)
+                    activate(rows, action: .copy(.code))
                 }
                 .keyboardShortcut(KeyEquivalent(Character(String(n))), modifiers: .command)
             }
@@ -191,21 +191,23 @@ struct LauncherView: View {
         }
     }
 
-    private func fieldFromModifiers() -> CopyField {
+    private func actionFromModifiers() -> LauncherAction {
         let flags = NSEvent.modifierFlags
-        if flags.contains(.option) { return .email }
-        if flags.contains(.shift) { return .password }
-        return .code
+        if flags.contains(.command) { return .sequence }
+        if flags.contains(.control) { return .type }
+        if flags.contains(.option) { return .copy(.email) }
+        if flags.contains(.shift) { return .copy(.password) }
+        return .copy(.code)
     }
 
-    private func activate(_ rows: [AccountRecord], field: CopyField) {
+    private func activate(_ rows: [AccountRecord], action: LauncherAction) {
         guard rows.indices.contains(selected) else { return }
         let record = rows[selected]
         onClose()
         // Copia depois de fechar: o foco já voltou ao app onde o código vai ser colado.
         Task {
             try? await Task.sleep(for: .milliseconds(60))
-            services.launcherCopy(field, record)
+            services.launcherRun(action, record)
         }
     }
 }
@@ -282,7 +284,7 @@ extension SnapshotViews {
                 LauncherRow(record: record, display: services.display(for: record, at: date), highlighted: i == 0, shortcut: i + 1)
             }
             HStack(spacing: 14) {
-                ForEach([("↩", "Código"), ("⌥↩", "E-mail"), ("⇧↩", "Senha"), ("⌘1–9", "Direto")], id: \.0) { key, label in
+                ForEach([("↩", "Código"), ("⌥↩", "E-mail"), ("⇧↩", "Senha"), ("⌘↩", "Sequência"), ("⌃↩", "Digitar")], id: \.0) { key, label in
                     HStack(spacing: 5) { KeyCap(key); Text(label).font(.subheadline).foregroundStyle(DS.Label.secondary) }
                 }
                 Spacer()

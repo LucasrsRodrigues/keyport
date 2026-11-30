@@ -182,6 +182,9 @@ struct AccountRow: View {
         Button("Copiar código") { copy() }
         if !record.email.isEmpty { Button("Copiar e-mail") { services.copyEmail(record) } }
         if record.hasPassword { Button("Copiar senha") { Task { await services.copyPassword(record) } } }
+        if !record.email.isEmpty || record.hasPassword {
+            Button("Iniciar sequência (e-mail → senha → código)") { Task { await services.sequence.start(record) } }
+        }
         Divider()
         Button(record.isFavorite ? "Remover dos favoritos" : "Adicionar aos favoritos") { services.library.setFavorite(record, !record.isFavorite) }
         Button(record.archived ? "Restaurar" : "Arquivar") { services.library.setArchived(record, !record.archived) }
