@@ -1,0 +1,115 @@
+import AppKit
+import DesignSystem
+import SwiftUI
+import Vault
+
+/// Ajustes guardados no UserDefaults (tela de Ajustes → Geral).
+public enum AppSettings {
+    public static let showDockIcon = "general.showDockIcon"
+    public static let showMenuBarIcon = "general.showMenuBarIcon"
+    public static let launcherHotKey = "general.launcherHotKey"
+    public static let clipboardSeconds = "general.clipboardSeconds"
+    public static let copyNextNearExpiry = "general.copyNextNearExpiry"
+
+    static func flag(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+    static var clipboardClearAfter: Int { UserDefaults.standard.object(forKey: clipboardSeconds) as? Int ?? 30 }
+}
+
+/// O que copiar de uma conta (launcher: ↩ código, ⌥↩ e-mail, ⇧↩ senha).
+public enum CopyField: Sendable {
+    case code, email, password
+}
+
+extension AppServices {
+    /// Abre (ou traz para a frente) a janela principal, mesmo sem nenhuma janela aberta.
+    public func showMainWindow() {
+        NSApp.activate()
+        windowOpener?()
+    }
+
+    /// Copia a partir do launcher/barra de menu: o painel já fechou e o foco voltou ao app anterior.
+    public func launcherCopy(_ field: CopyField, _ record: AccountRecord) {
+        switch field {
+        case .code:
+            copyCode(record)
+        case .email:
+            guard !record.email.isEmpty else {
+                show(message: "\(record.title) não tem e-mail guardado", systemImage: "envelope")
+                return
+            }
+            library.markUsed(record)
+            copyEmail(record)
+        case .password:
+            guard record.hasPassword else {
+                show(message: "\(record.title) não tem senha guardada", systemImage: "key")
+                return
+            }
+            library.markUsed(record)
+            Task { await copyPassword(record) }
+        }
+    }
+
+    /// ⌘⇧2 conforme os Ajustes. Avisa se outro app já usa a combinação.
+    public func applyHotKeys() {
+        let keys = GlobalHotKeys.shared
+        if AppSettings.flag(AppSettings.launcherHotKey) {
+            let ok = keys.register(1, .launcher) { [weak self] in
+                guard let self else { return }
+                LauncherPanelController.shared.toggle(services: self)
+            }
+            hotKeyConflict = !ok
+        } else {
+            keys.unregister(1)
+            hotKeyConflict = false
+        }
+    }
+
+    /// Sem ícone no Dock o app vive só na barra de menu (Figma 09, Geral).
+    public func applyDockPolicy() {
+        let regular = AppSettings.flag(AppSettings.showDockIcon) || !AppSettings.flag(AppSettings.showMenuBarIcon)
+        NSApp.setActivationPolicy(regular ? .regular : .accessory)
+        if regular { NSApp.activate() }
+    }
+}
+
+/// Toast flutuante para cópias feitas fora da janela (launcher, barra de menu): aparece por cima de qualquer app.
+@MainActor
+final class FloatingToast {
+    static let shared = FloatingToast()
+    private var panel: NSPanel?
+    private var hideTask: Task<Void, Never>?
+
+    func show(_ toast: AppServices.Toast) {
+        let p = panel ?? make()
+        panel = p
+        let host = NSHostingView(rootView: ToastView(systemImage: toast.systemImage, message: toast.message, detail: toast.detail).padding(24))
+        host.layoutSubtreeIfNeeded()
+        p.contentView = host
+        let size = host.fittingSize
+        let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
+        if let f = screen?.visibleFrame {
+            p.setFrame(NSRect(x: f.midX - size.width / 2, y: f.minY + 56, width: size.width, height: size.height), display: true)
+        }
+        p.alphaValue = 0
+        p.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.18; p.animator().alphaValue = 1 }
+        hideTask?.cancel()
+        hideTask = Task { [weak p] in
+            try? await Task.sleep(for: .seconds(1.6))
+            guard !Task.isCancelled, let p else { return }
+            NSAnimationContext.runAnimationGroup({ $0.duration = 0.25; p.animator().alphaValue = 0 }, completionHandler: { MainActor.assumeIsolated { p.orderOut(nil) } })
+        }
+    }
+
+    private func make() -> NSPanel {
+        let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = false
+        p.level = .statusBar
+        p.ignoresMouseEvents = true
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        p.sharingType = .none
+        return p
+    }
+}

@@ -151,6 +151,12 @@ public final class Library {
 
     // MARK: Onda 3 — favoritos, arquivo, credenciais
 
+    /// Marca uso (cópia de e-mail/senha também conta para “Recentes”).
+    public func markUsed(_ record: AccountRecord, at date: Date = .now) {
+        record.lastUsedAt = date
+        try? context.save()
+    }
+
     public func setFavorite(_ record: AccountRecord, _ value: Bool) {
         record.isFavorite = value
         try? context.save()

@@ -12,10 +12,18 @@ import Vault
 public final class AppServices {
     @ObservationIgnored public let container: ModelContainer
     @ObservationIgnored public let library: Library
-    /// Segundos até limpar a área de transferência (Ajustes → Geral na Onda 5).
-    public var clipboardClearAfter: Int = 30
+    /// Segundos até limpar a área de transferência (Ajustes → Geral); 0 = nunca.
+    public var clipboardClearAfter: Int { AppSettings.clipboardClearAfter }
     public private(set) var toast: Toast?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
+    /// Abre a janela principal (registrado pelo rótulo da barra de menu, que vive enquanto o app roda).
+    @ObservationIgnored public var windowOpener: (() -> Void)?
+    /// A barra de menu pediu “Adicionar conta…”: a janela abre a sheet.
+    public var pendingAddAccount = false
+    /// Janela principal (registrada pela RootView), para saber onde mostrar o toast.
+    @ObservationIgnored public weak var mainWindow: NSWindow?
+    /// Outro app já usa ⌘⇧2.
+    public var hotKeyConflict = false
 
     public struct Toast: Equatable, Identifiable {
         public let id = UUID()
@@ -32,10 +40,10 @@ public final class AppServices {
     /// Copia o código da conta (Figma 01 [1]); nos últimos 5 s copia o próximo (01 [3]).
     public func copyCode(_ record: AccountRecord) {
         do {
-            let (code, isNext) = try library.codeToCopy(for: record)
+            let (code, isNext) = try library.codeToCopy(for: record, nextThreshold: AppSettings.flag(AppSettings.copyNextNearExpiry) ? 5 : 0)
             Clipboard.copy(code, clearAfter: clipboardClearAfter)
             show(message: isNext ? "Próximo código do \(record.title) copiado" : "Código do \(record.title) copiado",
-                 detail: "limpa em \(clipboardClearAfter)s")
+                 detail: clearDetail)
         } catch {
             show(message: "Não foi possível ler o segredo de \(record.title)", detail: "\(error)", systemImage: "exclamationmark.triangle")
         }
@@ -44,7 +52,7 @@ public final class AppServices {
     public func copyEmail(_ record: AccountRecord) {
         guard !record.email.isEmpty else { return }
         Clipboard.copy(record.email, clearAfter: clipboardClearAfter)
-        show(message: "E-mail do \(record.title) copiado", detail: "limpa em \(clipboardClearAfter)s", systemImage: "envelope")
+        show(message: "E-mail do \(record.title) copiado", detail: clearDetail, systemImage: "envelope")
     }
 
     /// Copia a senha (sempre pede Touch ID — Figma 01 [8]).
@@ -52,7 +60,7 @@ public final class AppServices {
         do {
             guard let password = try await library.password(for: record) else { return }
             Clipboard.copy(password, clearAfter: clipboardClearAfter)
-            show(message: "Senha do \(record.title) copiada", detail: "limpa em \(clipboardClearAfter)s", systemImage: "key")
+            show(message: "Senha do \(record.title) copiada", detail: clearDetail, systemImage: "key")
         } catch {
             show(message: "Senha não copiada", detail: "Touch ID cancelado", systemImage: "exclamationmark.triangle")
         }
@@ -68,10 +76,18 @@ public final class AppServices {
                            remaining: otp.secondsRemaining(at: date), period: otp.kind.period, hotpCounter: nil)
     }
 
+    private var clearDetail: String? { clipboardClearAfter > 0 ? "limpa em \(clipboardClearAfter)s" : nil }
+
     public func show(message: String, detail: String? = nil, systemImage: String = "doc.on.clipboard") {
         toastTask?.cancel()
+        let new = Toast(message: message, detail: detail, systemImage: systemImage)
+        // Fora da janela (launcher, barra de menu, outro app na frente): toast flutuante na tela.
+        if !NSApp.isActive || mainWindow == nil || NSApp.keyWindow !== mainWindow {
+            FloatingToast.shared.show(new)
+            return
+        }
         withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-            toast = Toast(message: message, detail: detail, systemImage: systemImage)
+            toast = new
         }
         toastTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.6))

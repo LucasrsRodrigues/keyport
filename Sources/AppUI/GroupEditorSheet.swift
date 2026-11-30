@@ -15,6 +15,7 @@ struct GroupEditorSheet: View {
     @State private var name = ""
     @State private var color = GroupColor.blue
     @State private var icon = "folder"
+    @State private var showInMenuBar = true
     @State private var confirmDelete = false
     @State private var moveTo: UUID?
     @State private var error: String?
@@ -65,6 +66,15 @@ struct GroupEditorSheet: View {
                     }
                 }
             }
+
+            Toggle(isOn: $showInMenuBar) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Mostrar na barra de menu")
+                    Text("Aparece no launcher (⌘⇧2). Desligue para grupos que não devem surgir ao compartilhar a tela.")
+                        .font(.subheadline).foregroundStyle(DS.Label.secondary)
+                }
+            }
+            .toggleStyle(.switch)
 
             if let error { Text(error).font(.callout).foregroundStyle(DS.Timer.danger) }
 
@@ -117,6 +127,7 @@ struct GroupEditorSheet: View {
         name = group.name
         color = GroupColor.named(group.colorName)
         icon = group.iconName
+        showInMenuBar = group.showInMenuBar
     }
 
     private func save() {
@@ -124,9 +135,11 @@ struct GroupEditorSheet: View {
             group.name = trimmed
             group.colorName = color.rawValue
             group.iconName = icon
+            group.showInMenuBar = showInMenuBar
             try? services.library.context.save()
         } else {
-            services.library.addGroup(name: trimmed, colorName: color.rawValue, iconName: icon)
+            services.library.addGroup(name: trimmed, colorName: color.rawValue, iconName: icon).showInMenuBar = showInMenuBar
+            try? services.library.context.save()
         }
         onDone(nil)
         dismiss()

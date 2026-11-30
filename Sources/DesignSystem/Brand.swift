@@ -132,3 +132,34 @@ public struct KeyportBanner: View {
         .frame(width: 1280, height: 640)
     }
 }
+
+import AppKit
+
+extension KeyportMenuBarIcon {
+    /// Imagem de template (preto + alpha) para o rótulo do MenuBarExtra; o macOS inverte no modo escuro.
+    @MainActor public static let templateImage: NSImage = {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+            NSColor.black.set()
+            let ring = NSBezierPath(ovalIn: NSRect(x: 1.4, y: 1.4, width: 15.2, height: 15.2))
+            ring.lineWidth = 1.5
+            ring.stroke()
+            let arc = NSBezierPath()
+            arc.appendArc(withCenter: NSPoint(x: 9, y: 9), radius: 5.8, startAngle: -90, endAngle: 165, clockwise: false)
+            arc.lineWidth = 1.3
+            arc.lineCapStyle = .round
+            arc.stroke()
+            NSBezierPath(ovalIn: NSRect(x: 7.3, y: 6.1, width: 3.4, height: 3.4)).fill()
+            let body = NSBezierPath()
+            body.move(to: NSPoint(x: 8.1, y: 9.2))
+            body.line(to: NSPoint(x: 9.9, y: 9.2))
+            body.line(to: NSPoint(x: 10.5, y: 12.4))
+            body.line(to: NSPoint(x: 7.5, y: 12.4))
+            body.close()
+            body.fill()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "Keyport"
+        return image
+    }()
+}

@@ -7,6 +7,7 @@ import Vault
 public struct MainScene: Scene {
     let container: ModelContainer
     @State private var services: AppServices
+    @AppStorage(AppSettings.showMenuBarIcon) private var showMenuBar = true
 
     @MainActor
     public init() {
@@ -22,7 +23,8 @@ public struct MainScene: Scene {
     }
 
     public var body: some Scene {
-        WindowGroup("Keyport", id: "main") {
+        // Janela única: “Abrir Keyport” traz a mesma janela em vez de criar outra.
+        Window("Keyport", id: "main") {
             RootView()
                 .frame(minWidth: 900, minHeight: 560)
                 .environment(services)
@@ -33,6 +35,21 @@ public struct MainScene: Scene {
         .commands {
             // ⌘N é “Adicionar conta” (botão da toolbar), não “nova janela”.
             CommandGroup(replacing: .newItem) {}
+        }
+
+        // Barra de menu (Figma 02). A ligação só grava quando o valor muda: ligada direto ao
+        // @AppStorage, a cena se atualizava sem parar (bug de 100% de CPU visto no Shellport).
+        MenuBarExtra(isInserted: Binding(get: { showMenuBar }, set: { if $0 != showMenuBar { showMenuBar = $0 } })) {
+            MenuBarContent()
+                .environment(services)
+                .modelContainer(container)
+        } label: {
+            MenuBarLabel().environment(services)
+        }
+        .menuBarExtraStyle(.window)
+
+        Settings {
+            SettingsView().environment(services)
         }
     }
 }

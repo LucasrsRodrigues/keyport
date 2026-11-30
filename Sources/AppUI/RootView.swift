@@ -36,6 +36,7 @@ enum GroupEditorTarget: Identifiable, Hashable {
 /// Janela principal (Figma 01): sidebar de grupos + lista de contas. O inspector chega na Onda 3.
 struct RootView: View {
     @Environment(AppServices.self) private var services
+    @Environment(\.openWindow) private var openWindow
     @Query(sort: [SortDescriptor(\GroupRecord.order), SortDescriptor(\GroupRecord.createdAt)]) private var groups: [GroupRecord]
     @Query private var accounts: [AccountRecord]
     @State private var selection: SidebarSelection? = .all
@@ -116,6 +117,16 @@ struct RootView: View {
             GroupEditorSheet(target: target) { deletedID in
                 if deletedID != nil { selection = .all }
             }
+        }
+        .background(WindowAccessor { window in services.mainWindow = window })
+        .onChange(of: services.pendingAddAccount) {
+            if services.pendingAddAccount { showAdd = true; services.pendingAddAccount = false }
+        }
+        .onAppear {
+            // Mesmo sem o ícone da barra de menu, o atalho global e o “Abrir Keyport” funcionam.
+            if services.windowOpener == nil { services.windowOpener = { openWindow(id: "main") } }
+            services.applyHotKeys()
+            if services.pendingAddAccount { showAdd = true; services.pendingAddAccount = false }
         }
         .overlay(alignment: .bottom) {
             if let toast = services.toast {

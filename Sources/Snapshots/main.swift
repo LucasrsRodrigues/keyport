@@ -47,5 +47,8 @@ MainActor.assumeIsolated {
             try? png(SnapshotViews.accountList(services: services, date: date), scheme: scheme)?.write(to: file)
             print("✓ \(file.lastPathComponent)")
         }
+        let launcher = out.appendingPathComponent("launcher-\(tag).png")
+        try? png(SnapshotViews.launcherRows(services: services, date: normal), scheme: scheme)?.write(to: launcher)
+        print("✓ \(launcher.lastPathComponent)")
     }
 }
