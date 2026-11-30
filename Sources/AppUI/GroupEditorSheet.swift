@@ -19,6 +19,8 @@ struct GroupEditorSheet: View {
     @State private var showInSpotlight = true
     @State private var protection = GroupProtection.none
     @State private var blur = false
+    @State private var validityOn = false
+    @State private var validityDays = 90
     @State private var exporting = false
     @State private var confirmDelete = false
     @State private var moveTo: UUID?
@@ -109,6 +111,26 @@ struct GroupEditorSheet: View {
             }
             .toggleStyle(.switch)
 
+            // Validade padrão (Figma 04 [5]): novas contas recebem hoje + N dias.
+            Toggle(isOn: $validityOn) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text("Validade padrão para novas contas")
+                        if validityOn {
+                            Picker("", selection: $validityDays) {
+                                Text("30 dias").tag(30); Text("60 dias").tag(60); Text("90 dias").tag(90)
+                                Text("180 dias").tag(180); Text("1 ano").tag(365)
+                            }
+                            .labelsHidden()
+                            .fixedSize()
+                        }
+                    }
+                    Text(validityOn ? "Contas novas vencem em \(validityDays) dias · avisa 7 dias antes e sugere arquivar." : "Para grupos de contas de teste de clientes.")
+                        .font(.subheadline).foregroundStyle(DS.Label.secondary)
+                }
+            }
+            .toggleStyle(.switch)
+
             if let error { Text(error).font(.callout).foregroundStyle(DS.Timer.danger) }
 
             HStack {
@@ -168,6 +190,8 @@ struct GroupEditorSheet: View {
         protection = GroupProtection(rawValue: group.protection) ?? .none
         blur = group.blurCodesUntilHover
         showInSpotlight = group.showInSpotlight
+        validityOn = group.defaultValidityDays > 0
+        if group.defaultValidityDays > 0 { validityDays = group.defaultValidityDays }
     }
 
     private var protectionHint: String {
@@ -198,6 +222,7 @@ struct GroupEditorSheet: View {
             group.protection = protection.rawValue
             group.blurCodesUntilHover = blur
             group.showInSpotlight = showInSpotlight
+            group.defaultValidityDays = validityOn ? validityDays : 0
             group.name = trimmed
             group.colorName = color.rawValue
             group.iconName = icon
@@ -209,6 +234,7 @@ struct GroupEditorSheet: View {
             group.protection = protection.rawValue
             group.blurCodesUntilHover = blur
             group.showInSpotlight = showInSpotlight
+            group.defaultValidityDays = validityOn ? validityDays : 0
             try? services.library.context.save()
         }
         onDone(nil)

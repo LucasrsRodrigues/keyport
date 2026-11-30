@@ -52,6 +52,8 @@ struct AddAccountSheet: View {
     let onAdded: (AccountRecord) -> Void
     /// Abre a importação em lote (exportação do Google) com os QRs já lidos.
     let onImport: ([String]) -> Void
+    /// QR/otpauth vindos de fora (oferta da área de transferência).
+    var initialPayloads: [String] = []
 
     enum Mode: String, CaseIterable, Identifiable {
         case screen = "Ler QR da tela", paste = "Colar link / imagem", manual = "Manual"
@@ -82,6 +84,8 @@ struct AddAccountSheet: View {
     @State private var digits = 6
     @State private var period = 30
     @State private var counter = "0"
+    @State private var expiresOn = false
+    @State private var expiresAt = Calendar.current.date(byAdding: .day, value: 90, to: .now) ?? .now
     @State private var duplicateTitle: String?
     @State private var saveError: String?
 
@@ -109,6 +113,17 @@ struct AddAccountSheet: View {
                 Picker("Grupo", selection: $groupID) {
                     ForEach(groups) { group in
                         Text(group.name).tag(Optional(group.id))
+                    }
+                }
+                LabeledContent("Validade") {
+                    HStack {
+                        Toggle("", isOn: $expiresOn).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                        if expiresOn {
+                            DatePicker("", selection: $expiresAt, in: Date.now..., displayedComponents: .date)
+                                .labelsHidden().datePickerStyle(.field)
+                        } else {
+                            Text("Sem validade · ex.: fim do projeto").foregroundStyle(DS.Label.tertiary)
+                        }
                     }
                 }
             }
@@ -139,7 +154,12 @@ struct AddAccountSheet: View {
         }
         .padding(24)
         .frame(width: 560)
-        .onAppear { groupID = preferredGroupID ?? groups.first?.id }
+        .onAppear {
+            groupID = preferredGroupID ?? groups.first?.id
+            applyGroupValidity()
+            if !initialPayloads.isEmpty { handlePayloads(initialPayloads, source: "copiado") }
+        }
+        .onChange(of: groupID) { applyGroupValidity() }
         .onDrop(of: [.fileURL, .image], isTargeted: $dropTargeted, perform: handleDrop)
         .onChange(of: linkText) { handleText(linkText) }
         .onChange(of: secretText) { handleManualSecret() }
@@ -159,6 +179,9 @@ struct AddAccountSheet: View {
                     .font(.callout).foregroundStyle(DS.Label.secondary).multilineTextAlignment(.center)
                 HStack {
                     Button("Ler QR da tela", action: scanScreen).buttonStyle(.borderedProminent).disabled(status == .scanning)
+                    ContinuityCameraButton(title: "Câmera do iPhone") { image in scanImages([image]) }
+                        .fixedSize()
+                        .help("Tirar foto do QR com o iPhone ou iPad (Continuity Camera)")
                     Button("Abrir imagem…", action: openImages)
                 }
             }
@@ -372,6 +395,13 @@ struct AddAccountSheet: View {
         status = .read("QR lido: \(what) · \(advancedSummary)")
     }
 
+    /// Validade padrão do grupo (Figma 04 [5]) preenche o campo; dá para mudar antes de adicionar.
+    private func applyGroupValidity() {
+        guard let group = groups.first(where: { $0.id == groupID }) else { return }
+        expiresOn = group.defaultValidityDays > 0
+        if expiresOn, let date = Calendar.current.date(byAdding: .day, value: group.defaultValidityDays, to: .now) { expiresAt = date }
+    }
+
     private func updateDuplicate() {
         guard let secret, let existing = services.library.findDuplicate(secret: secret) else { duplicateTitle = nil; return }
         duplicateTitle = "\(existing.title) (\(existing.group?.name ?? "sem grupo"))"
@@ -388,6 +418,8 @@ struct AddAccountSheet: View {
                                  secret: secret, algorithm: algorithm, digits: digits, kind: kind)
         do {
             let record = try services.library.add(account, to: group)
+            record.expiresAt = expiresOn ? expiresAt : nil
+            try? services.library.context.save()
             services.show(message: "\(record.title) adicionada em \(group.name)", systemImage: "checkmark.circle")
             onAdded(record)
             dismiss()

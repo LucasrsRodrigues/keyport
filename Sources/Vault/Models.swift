@@ -25,6 +25,8 @@ public final class GroupRecord {
     public var showInMenuBar: Bool = true
     public var showInSpotlight: Bool = true
     public var blurCodesUntilHover: Bool = false
+    // Onda 9 — validade padrão das contas novas (0 = sem validade).
+    public var defaultValidityDays: Int = 0
 
     @Relationship(deleteRule: .nullify, inverse: \AccountRecord.group)
     public var accounts: [AccountRecord]? = []
@@ -79,8 +81,14 @@ public final class AccountRecord {
     public var recoveryTotal: Int = 0
     public var recoveryUsed: Int = 0
 
+    // Onda 9 — contas de teste: cliente/projeto e validade.
+    public var client: String = ""
+    public var expiresAt: Date?
+
     public var hasPassword: Bool { passwordRef != nil }
     public var recoveryRemaining: Int { max(0, recoveryTotal - recoveryUsed) }
+
+    public func expiry(at date: Date = .now) -> Expiry { Expiry(expiresAt: expiresAt, now: date) }
 
     public var group: GroupRecord?
 
@@ -120,6 +128,34 @@ public final class AccountRecord {
     public func otpAccount(secret: Data) -> OTPAccount {
         OTPAccount(issuer: issuer.isEmpty ? nil : issuer, name: name, secret: secret,
                    algorithm: OTPAlgorithm(rawValue: algorithm) ?? .sha1, digits: digits, kind: otpKind)
+    }
+}
+
+/// Situação da validade de uma conta de teste (Figma 03 / 04 [5]): aviso 7 dias antes.
+public enum Expiry: Equatable, Sendable {
+    case none
+    case valid(days: Int)
+    case soon(days: Int)
+    case expired
+
+    public static let warningDays = 7
+
+    public init(expiresAt: Date?, now: Date, calendar: Calendar = .current) {
+        guard let expiresAt else { self = .none; return }
+        if expiresAt <= now { self = .expired; return }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: expiresAt)).day ?? 0
+        self = days <= Self.warningDays ? .soon(days: days) : .valid(days: days)
+    }
+
+    public var isExpired: Bool { self == .expired }
+
+    /// Texto curto para a linha (“vence hoje”, “vence em 3 d”, “vencida”).
+    public var badge: String? {
+        switch self {
+        case .none, .valid: nil
+        case .soon(let d): d == 0 ? "vence hoje" : d == 1 ? "vence amanhã" : "vence em \(d) d"
+        case .expired: "vencida"
+        }
     }
 }
 

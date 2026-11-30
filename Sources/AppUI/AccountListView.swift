@@ -18,8 +18,31 @@ struct AccountListView: View {
         Library.sorted(all.filter { selection.contains($0) && AccountSearch.matches($0, query: search) })
     }
 
+    /// Contas vencidas visíveis nesta seção (não aparece em Arquivadas).
+    private var expired: [AccountRecord] {
+        selection == .archived ? [] : records.filter { $0.expiry().isExpired }
+    }
+
+    /// Conta de teste vencida aparece e é arquivada em 1 clique (critério da Onda 9).
+    private var expiredBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "calendar.badge.exclamationmark").foregroundStyle(DS.Timer.danger)
+            Text(expired.count == 1 ? "1 conta de teste vencida: \(expired[0].title)" : "\(expired.count) contas de teste vencidas")
+                .font(.callout)
+            Spacer()
+            Button(expired.count == 1 ? "Arquivar" : "Arquivar todas") {
+                let count = services.library.archiveExpired(expired)
+                services.show(message: count == 1 ? "1 conta arquivada" : "\(count) contas arquivadas", systemImage: "archivebox")
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(DS.Status.dangerSoft)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
     var body: some View {
         VStack(spacing: 0) {
+            if !expired.isEmpty { expiredBanner }
             if records.isEmpty && !search.trimmed.isEmpty {
                 ContentUnavailableView.search(text: search)
             } else if records.isEmpty && selection != .all && !(selection.isGroup) {
@@ -97,6 +120,7 @@ struct AccountRow: View {
                     Text(record.title).font(.body.weight(.semibold)).foregroundStyle(DS.Label.primary)
                     if record.isFavorite { Image(systemName: "star.fill").font(.caption2).foregroundStyle(DS.Timer.warn) }
                     if record.hasPassword { Image(systemName: "key.fill").font(.caption2).foregroundStyle(DS.Label.tertiary).help("Tem senha guardada") }
+                    if let badge = expiry.badge { expiryBadge(badge) }
                 }
                 if !record.subtitle.isEmpty {
                     Text(record.subtitle).font(.callout).foregroundStyle(DS.Label.secondary)
@@ -130,6 +154,17 @@ struct AccountRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Copia o código")
+    }
+
+    private var expiry: Expiry { record.expiry() }
+
+    private func expiryBadge(_ text: String) -> some View {
+        Text(text)
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(expiry.isExpired ? AnyShapeStyle(DS.Status.dangerSoft) : AnyShapeStyle(DS.Status.warningSoft), in: RoundedRectangle(cornerRadius: 4))
+            .foregroundStyle(expiry.isExpired ? DS.Timer.danger : DS.Timer.warn)
+            .help(record.expiresAt.map { "Validade: \($0.formatted(date: .long, time: .omitted))" } ?? "")
     }
 
     private var rowBackground: AnyShapeStyle {
@@ -185,6 +220,7 @@ struct AccountRow: View {
         if !record.email.isEmpty || record.hasPassword {
             Button("Iniciar sequência (e-mail → senha → código)") { Task { await services.sequence.start(record) } }
         }
+ Button("Mostrar QR para transferir…") { Task { await services.showTransferQR(record) } }
         Divider()
         Button(record.isFavorite ? "Remover dos favoritos" : "Adicionar aos favoritos") { services.library.setFavorite(record, !record.isFavorite) }
         Button(record.archived ? "Restaurar" : "Arquivar") { services.library.setArchived(record, !record.archived) }

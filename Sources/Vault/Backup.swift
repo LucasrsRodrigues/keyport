@@ -14,6 +14,8 @@ public struct BackupPayload: Codable, Equatable, Sendable {
         public var showInMenuBar: Bool
         public var showInSpotlight: Bool
         public var blurCodesUntilHover: Bool
+        /// Onda 9 (opcional: backups antigos não têm).
+        public var defaultValidityDays: Int?
     }
 
     public struct Account: Codable, Equatable, Sendable {
@@ -32,6 +34,9 @@ public struct BackupPayload: Codable, Equatable, Sendable {
         public var archived: Bool
         public var order: Int
         public var createdAt: Date
+        /// Onda 9 (opcionais: backups antigos não têm).
+        public var client: String?
+        public var expiresAt: Date?
     }
 
     public var groups: [Group]

@@ -41,6 +41,7 @@ struct RootView: View {
     @Query private var accounts: [AccountRecord]
     @State private var selection: SidebarSelection? = .all
     @State private var showAdd = false
+    @State private var addPayloads: [String] = []
     @State private var groupEditor: GroupEditorTarget?
     @State private var importRequest: ImportRequest?
     @State private var selectedAccountID: UUID?
@@ -86,6 +87,10 @@ struct RootView: View {
                     }
                 }
                 .searchable(text: $search, placement: .toolbar, prompt: "Buscar")
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if let offer = services.clipboardOffer, !services.isLocked { clipboardBanner(offer) }
+                }
+                .animation(.easeOut(duration: 0.16), value: services.clipboardOffer)
                 .inspector(isPresented: $showInspector) {
                     InspectorView(accountID: selectedAccountID)
                         .inspectorColumnWidth(min: 300, ideal: 350, max: 440)
@@ -101,6 +106,7 @@ struct RootView: View {
         .sheet(isPresented: $showAdd) {
             AddAccountSheet(preferredGroupID: selectedGroup?.id, onAdded: { record in
                 if let id = record.group?.id, selection != .all { selection = .group(id) }
+                selectedAccountID = record.id
             }, onImport: { payloads in
                 // Fecha “Adicionar” e abre a importação com os QRs já lidos.
                 showAdd = false
@@ -108,7 +114,11 @@ struct RootView: View {
                     try? await Task.sleep(for: .milliseconds(350))
                     importRequest = ImportRequest(payloads: payloads)
                 }
-            })
+            }, initialPayloads: addPayloads)
+            .onDisappear { addPayloads = [] }
+        }
+        .sheet(item: Binding(get: { services.transferQR }, set: { services.transferQR = $0 })) { transfer in
+            TransferQRSheet(transfer: transfer)
         }
         .sheet(item: $importRequest) { request in
             ImportSheet(request: request)
@@ -127,7 +137,7 @@ struct RootView: View {
         }
         .onChange(of: services.isLocked) {
             // Bloqueou: fecha sheets abertas para não deixar nada por cima da tela de bloqueio.
-            if services.isLocked { showAdd = false; importRequest = nil; groupEditor = nil }
+            if services.isLocked { showAdd = false; importRequest = nil; groupEditor = nil; services.transferQR = nil; services.clipboardOffer = nil }
         }
         .onChange(of: services.pendingSelection) {
             if let id = services.pendingSelection {
@@ -154,6 +164,35 @@ struct RootView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .id(toast.id)
             }
+        }
+    }
+}
+
+extension RootView {
+    /// “Adicionar conta copiada?” (Figma 03 [3]): slide-down 160 ms.
+    func clipboardBanner(_ offer: ClipboardOffer) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "qrcode.viewfinder").foregroundStyle(DS.accent)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(offer.isMigration ? "Importar contas copiadas?" : "Adicionar conta copiada?").font(.callout.weight(.semibold))
+                Text(offer.summary).font(.subheadline).foregroundStyle(DS.Label.secondary).lineLimit(1)
+            }
+            Spacer()
+            Button("Ignorar") { services.clipboardOffer = nil }
+            Button(offer.isMigration ? "Importar…" : "Adicionar…") { accept(offer) }.buttonStyle(.borderedProminent)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(DS.Fill.selected)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    func accept(_ offer: ClipboardOffer) {
+        services.clipboardOffer = nil
+        if offer.isMigration {
+            importRequest = ImportRequest(payloads: offer.payloads.filter { $0.lowercased().hasPrefix("otpauth-migration://") })
+        } else {
+            addPayloads = offer.payloads
+            showAdd = true
         }
     }
 }

@@ -44,6 +44,12 @@ public final class AppServices {
     @ObservationIgnored public weak var mainWindow: NSWindow?
     /// Outro app já usa ⌘⇧2.
     public var hotKeyConflict = false
+    /// Conta aberta em “Mostrar QR” (Figma 08).
+    public var transferQR: TransferQR?
+    /// QR/otpauth copiado encontrado ao ativar o app (Figma 03 [3]).
+    public var clipboardOffer: ClipboardOffer?
+    @ObservationIgnored var clipboardObserver: NSObjectProtocol?
+    @ObservationIgnored var lastClipboardCheck = -1
 
     public struct Toast: Equatable, Identifiable {
         public let id = UUID()
@@ -155,6 +161,8 @@ public struct CodeDisplay: Equatable, Sendable {
 public enum Clipboard {
     static let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
     static let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+    /// Última cópia feita pelo próprio Keyport (a oferta de QR copiado ignora).
+    static var lastOwnChangeCount = -1
 
     /// Copia e agenda a limpeza: só limpa se ninguém copiou outra coisa depois (changeCount igual).
     public static func copy(_ text: String, clearAfter seconds: Int, pasteboard: NSPasteboard = .general) {
@@ -164,6 +172,7 @@ public enum Clipboard {
         pasteboard.setString(text, forType: concealed)
         pasteboard.setString("", forType: transient)
         let count = pasteboard.changeCount
+        if pasteboard == .general { lastOwnChangeCount = count }
         guard seconds > 0 else { return }
         Task {
             try? await Task.sleep(for: .seconds(seconds))

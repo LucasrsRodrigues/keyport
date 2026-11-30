@@ -44,7 +44,9 @@ extension OTPAccount {
             digits = parsed
         }
 
+        // Steam Guard: tipo “steam”, encoder=steam ou (como exportam alguns apps) emissor Steam com 5 dígitos.
         let isSteam = type == "steam" || query["encoder"]?.lowercased() == "steam"
+            || (issuer?.lowercased() == "steam" && query["digits"] == "5")
         let kind: OTPKind
         switch type {
         case _ where isSteam:

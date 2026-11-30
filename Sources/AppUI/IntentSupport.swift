@@ -107,6 +107,7 @@ extension AppServices {
             services.startSecurityMonitors()
             services.backup.start()
             services.startSpotlightSync()
+            services.startClipboardWatch()
             return services
         } catch {
             fatalError("Não foi possível abrir a biblioteca do Keyport: \(error)")

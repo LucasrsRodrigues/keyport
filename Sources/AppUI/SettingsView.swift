@@ -24,6 +24,7 @@ private struct GeneralSettings: View {
     @AppStorage(AppSettings.showMenuBarIcon) private var showMenuBar = true
     @AppStorage(AppSettings.clipboardSeconds) private var clipboardSeconds = 30
     @AppStorage(AppSettings.copyNextNearExpiry) private var copyNext = true
+    @AppStorage(AppSettings.offerClipboardQR) private var offerClipboard = true
 
     var body: some View {
         Form {
@@ -39,6 +40,11 @@ private struct GeneralSettings: View {
                 }
                 Toggle("Nos últimos 5 s, copiar o próximo código", isOn: $copyNext)
                 Text("Só limpa se o conteúdo ainda for o que o Keyport copiou.").font(.footnote).foregroundStyle(DS.Label.secondary)
+            }
+            Section {
+                Toggle("Oferecer QR/otpauth copiado", isOn: $offerClipboard)
+                Text("Ao abrir ou ativar o Keyport, se houver um link otpauth:// ou imagem de QR copiada, aparece “Adicionar conta copiada?”. Só lê nesse momento; nada em segundo plano.")
+                    .font(.footnote).foregroundStyle(DS.Label.secondary)
             }
             Section {
                 LabeledContent("Ícones dos serviços", value: "Cores de marca embutidas")

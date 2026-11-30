@@ -92,6 +92,9 @@ public final class Library {
         let record = AccountRecord(issuer: "", name: "", secretRef: ref, group: group)
         record.apply(otp)
         record.order = (accounts(in: group).map(\.order).max() ?? -1) + 1
+        if group.defaultValidityDays > 0 {
+            record.expiresAt = Calendar.current.date(byAdding: .day, value: group.defaultValidityDays, to: .now)
+        }
         context.insert(record)
         do {
             try context.save()
@@ -242,12 +245,12 @@ public final class Library {
                 id: record.id, groupID: record.group?.id, uri: record.otpAccount(secret: secret).uri,
                 issuer: record.issuer, name: record.name, email: record.email, url: record.url, notes: record.notes,
                 password: password, recoveryCodes: recovery, isFavorite: record.isFavorite, archived: record.archived,
-                order: record.order, createdAt: record.createdAt))
+                order: record.order, createdAt: record.createdAt, client: record.client, expiresAt: record.expiresAt))
         }
         let backupGroups = groups.map {
             BackupPayload.Group(id: $0.id, name: $0.name, colorName: $0.colorName, iconName: $0.iconName, order: $0.order,
                                 protection: $0.protection, showInMenuBar: $0.showInMenuBar, showInSpotlight: $0.showInSpotlight,
-                                blurCodesUntilHover: $0.blurCodesUntilHover)
+                                blurCodesUntilHover: $0.blurCodesUntilHover, defaultValidityDays: $0.defaultValidityDays)
         }
         return BackupPayload(groups: backupGroups, accounts: accounts)
     }
@@ -265,6 +268,7 @@ public final class Library {
                 created.showInMenuBar = g.showInMenuBar
                 created.showInSpotlight = g.showInSpotlight
                 created.blurCodesUntilHover = g.blurCodesUntilHover
+                created.defaultValidityDays = g.defaultValidityDays ?? 0
                 groupMap[g.id] = created
                 summary.groupsCreated += 1
             }
@@ -283,12 +287,28 @@ public final class Library {
             record.isFavorite = a.isFavorite
             record.archived = a.archived
             record.createdAt = a.createdAt
+            record.client = a.client ?? ""
+            record.expiresAt = a.expiresAt
             if let password = a.password, !password.isEmpty { try setPassword(password, for: record) }
             if let codes = a.recoveryCodes, !codes.isEmpty { try setRecoveryCodes(codes, for: record) }
             summary.added += 1
         }
         try context.save()
         return summary
+    }
+
+    /// Contas de teste vencidas (fora do arquivo).
+    public func expiredAccounts(at date: Date = .now) -> [AccountRecord] {
+        allAccounts().filter { !$0.archived && $0.expiry(at: date).isExpired }
+    }
+
+    /// Arquiva as contas vencidas (todas ou só as indicadas). Devolve quantas foram arquivadas.
+    @discardableResult
+    public func archiveExpired(_ records: [AccountRecord]? = nil, at date: Date = .now) -> Int {
+        let targets = (records ?? allAccounts()).filter { !$0.archived && $0.expiry(at: date).isExpired }
+        for record in targets { record.archived = true }
+        if !targets.isEmpty { try? context.save() }
+        return targets.count
     }
 
     /// Esquece as sementes lidas (bloqueio do app, Onda 5).

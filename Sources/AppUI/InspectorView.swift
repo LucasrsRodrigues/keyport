@@ -60,6 +60,7 @@ private struct InspectorContent: View {
                     }
                 }
                 credentials
+                testAccount
                 recovery
                 section("NOTAS", "note.text") {
                     TextEditor(text: $record.notes)
@@ -80,6 +81,8 @@ private struct InspectorContent: View {
         .onChange(of: record.email) { save() }
         .onChange(of: record.url) { save() }
         .onChange(of: record.notes) { save() }
+        .onChange(of: record.client) { save() }
+        .onChange(of: record.expiresAt) { save() }
         .onDisappear { revealTask?.cancel() }
         .sheet(isPresented: $showRecovery) { RecoveryCodesSheet(record: record) }
         .confirmationDialog("Excluir \(record.title)?", isPresented: $confirmDelete) {
@@ -99,6 +102,10 @@ private struct InspectorContent: View {
                 Text(kindSummary).font(.subheadline).foregroundStyle(DS.Label.secondary)
             }
             Spacer()
+            Button { Task { await services.showTransferQR(record) } } label: { Image(systemName: "qrcode") }
+                .buttonStyle(.plain)
+                .foregroundStyle(DS.Label.secondary)
+                .help("Mostrar QR para transferir (Touch ID)")
             Button { services.library.setFavorite(record, !record.isFavorite) } label: {
                 Image(systemName: record.isFavorite ? "star.fill" : "star").foregroundStyle(DS.Timer.warn)
             }
@@ -183,6 +190,54 @@ private struct InspectorContent: View {
                     .background(DS.Status.warningSoft, in: RoundedRectangle(cornerRadius: DS.Radius.m))
             }
         }
+    }
+
+    /// Contas de teste de clientes (Onda 9): cliente/projeto e validade, aviso 7 dias antes.
+    private var testAccount: some View {
+        section("CONTA DE TESTE", "calendar.badge.clock") {
+            field("Cliente") {
+                TextField("", text: $record.client, prompt: Text("cliente ou projeto (opcional)"))
+            }
+            field("Validade") {
+                HStack {
+                    Toggle("", isOn: Binding(get: { record.expiresAt != nil }, set: { on in
+                        record.expiresAt = on ? (record.expiresAt ?? Calendar.current.date(byAdding: .day, value: 30, to: .now)) : nil
+                    }))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    if let date = record.expiresAt {
+                        DatePicker("", selection: Binding(get: { date }, set: { record.expiresAt = $0 }), displayedComponents: .date)
+                            .labelsHidden()
+                            .datePickerStyle(.field)
+                    } else {
+                        Text("Sem validade").foregroundStyle(DS.Label.tertiary)
+                    }
+                    Spacer()
+                }
+            }
+            switch record.expiry() {
+            case .expired:
+                expiryBanner("Venceu em \(record.expiresAt?.formatted(date: .abbreviated, time: .omitted) ?? ""). Arquive se o projeto acabou.",
+                             style: DS.Status.dangerSoft, archive: true)
+            case .soon(let days):
+                expiryBanner(days == 0 ? "Vence hoje." : "Vence em \(days) dia\(days == 1 ? "" : "s").", style: DS.Status.warningSoft, archive: false)
+            default:
+                EmptyView()
+            }
+        }
+    }
+
+    private func expiryBanner(_ text: String, style: some ShapeStyle, archive: Bool) -> some View {
+        HStack {
+            Label(text, systemImage: "calendar.badge.exclamationmark").font(.callout)
+            Spacer()
+            if archive && !record.archived {
+                Button("Arquivar") { services.library.setArchived(record, true) }
+            }
+        }
+        .padding(8)
+        .background(style, in: RoundedRectangle(cornerRadius: DS.Radius.m))
     }
 
     @ViewBuilder private var passwordField: some View {
