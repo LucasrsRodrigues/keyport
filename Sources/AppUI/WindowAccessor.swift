@@ -13,3 +13,12 @@ struct WindowAccessor: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
+
+extension View {
+    /// Esconde a janela de gravações e compartilhamento de tela (Figma 01 [12]), conforme os Ajustes.
+    func hiddenFromScreenCapture() -> some View {
+        background(WindowAccessor { window in
+            window.sharingType = AppSettings.flag(AppSettings.hideFromCapture) ? .none : .readOnly
+        })
+    }
+}

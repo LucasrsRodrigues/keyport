@@ -118,7 +118,17 @@ struct RootView: View {
                 if deletedID != nil { selection = .all }
             }
         }
-        .background(WindowAccessor { window in services.mainWindow = window })
+        .background(WindowAccessor { window in
+            services.mainWindow = window
+            window.sharingType = AppSettings.flag(AppSettings.hideFromCapture) ? .none : .readOnly
+        })
+        .overlay {
+            if services.isLocked { LockScreenView().transition(.opacity) }
+        }
+        .onChange(of: services.isLocked) {
+            // Bloqueou: fecha sheets abertas para não deixar nada por cima da tela de bloqueio.
+            if services.isLocked { showAdd = false; importRequest = nil; groupEditor = nil }
+        }
         .onChange(of: services.pendingAddAccount) {
             if services.pendingAddAccount { showAdd = true; services.pendingAddAccount = false }
         }

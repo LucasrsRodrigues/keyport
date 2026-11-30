@@ -112,7 +112,12 @@ private struct InspectorContent: View {
             let display = services.display(for: record, at: context.date)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 12) {
-                    if let code = display?.code {
+                    if display?.locked == true {
+                        Text("••• •••").font(DS.Font.codeHero).foregroundStyle(DS.Label.tertiary)
+                        Spacer()
+                        Button("Mostrar") { Task { _ = await services.authorize(record, reason: "mostrar o código de \(record.title)") } }
+                            .help("Grupo protegido: pede Touch ID")
+                    } else if let code = display?.code {
                         Text(CodeFormat.grouped(code))
                             .font(DS.Font.codeHero)
                             .foregroundStyle(display?.isExpiring == true ? AnyShapeStyle(DS.Timer.danger) : AnyShapeStyle(DS.code))

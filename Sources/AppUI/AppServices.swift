@@ -14,7 +14,19 @@ public final class AppServices {
     @ObservationIgnored public let library: Library
     /// Segundos até limpar a área de transferência (Ajustes → Geral); 0 = nunca.
     public var clipboardClearAfter: Int { AppSettings.clipboardClearAfter }
-    public private(set) var toast: Toast?
+    public internal(set) var toast: Toast?
+    /// App bloqueado (Figma 10): nada de códigos até o Touch ID.
+    public internal(set) var isLocked = false
+    public internal(set) var lockedAt: Date?
+    /// Grupos “1x por sessão” já liberados nesta sessão.
+    public internal(set) var authorizedGroups: Set<UUID> = []
+    /// Contas de grupos “a cada cópia” com o código visível até a data.
+    public internal(set) var revealedUntil: [UUID: Date] = [:]
+    @ObservationIgnored public var authenticator: any Authenticating
+    @ObservationIgnored var unlocking = false
+    @ObservationIgnored var idleTimer: Timer?
+    /// Exportar, restaurar e backup automático.
+    @ObservationIgnored public private(set) lazy var backup = BackupManager(services: self)
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     /// Abre a janela principal (registrado pelo rótulo da barra de menu, que vive enquanto o app roda).
     @ObservationIgnored public var windowOpener: (() -> Void)?
@@ -32,13 +44,22 @@ public final class AppServices {
         public let systemImage: String
     }
 
-    public init(container: ModelContainer, vault: any SecretVault = KeychainVault()) {
+    public init(container: ModelContainer, vault: any SecretVault = KeychainVault(), authenticator: any Authenticating = SystemAuthenticator()) {
         self.container = container
+        self.authenticator = authenticator
         library = Library(context: container.mainContext, vault: vault)
     }
 
     /// Copia o código da conta (Figma 01 [1]); nos últimos 5 s copia o próximo (01 [3]).
+    /// Em grupo protegido (ou com o app bloqueado) pede Touch ID antes.
     public func copyCode(_ record: AccountRecord) {
+        guard needsAuthorization(record) else { performCopyCode(record); return }
+        Task {
+            if await authorize(record, reason: "copiar o código de \(record.title)") { performCopyCode(record) }
+        }
+    }
+
+    func performCopyCode(_ record: AccountRecord) {
         do {
             let (code, isNext) = try library.codeToCopy(for: record, nextThreshold: AppSettings.flag(AppSettings.copyNextNearExpiry) ? 5 : 0)
             Clipboard.copy(code, clearAfter: clipboardClearAfter)
@@ -51,12 +72,22 @@ public final class AppServices {
 
     public func copyEmail(_ record: AccountRecord) {
         guard !record.email.isEmpty else { return }
+        if needsAuthorization(record) {
+            Task { if await authorize(record, reason: "copiar o e-mail de \(record.title)") { performCopyEmail(record) } }
+        } else {
+            performCopyEmail(record)
+        }
+    }
+
+    func performCopyEmail(_ record: AccountRecord) {
         Clipboard.copy(record.email, clearAfter: clipboardClearAfter)
         show(message: "E-mail do \(record.title) copiado", detail: clearDetail, systemImage: "envelope")
     }
 
     /// Copia a senha (sempre pede Touch ID — Figma 01 [8]).
     public func copyPassword(_ record: AccountRecord) async {
+        // A senha já pede Touch ID no Keychain; com o app bloqueado, desbloqueia antes.
+        if isLocked, !(await unlock()) { return }
         do {
             guard let password = try await library.password(for: record) else { return }
             Clipboard.copy(password, clearAfter: clipboardClearAfter)
@@ -68,6 +99,7 @@ public final class AppServices {
 
     /// Código atual, próximo e segundos restantes para desenhar a linha. `nil` se o segredo não puder ser lido.
     public func display(for record: AccountRecord, at date: Date) -> CodeDisplay? {
+        guard isCodeVisible(record, at: date) else { return CodeDisplay(locked: true) }
         guard let otp = try? library.otp(for: record) else { return nil }
         if case .hotp(let counter) = otp.kind {
             return CodeDisplay(code: nil, next: nil, remaining: nil, period: nil, hotpCounter: counter)
@@ -103,6 +135,8 @@ public struct CodeDisplay: Equatable, Sendable {
     public var remaining: Int?
     public var period: Int?
     public var hotpCounter: UInt64?
+    /// Grupo protegido ou app bloqueado: mostra “••• •••” e pede Touch ID ao copiar.
+    public var locked = false
 
     /// Últimos 5 s: mostra o próximo código e o atual fica em vermelho (Figma 01 [3][4]).
     public var isExpiring: Bool { (remaining ?? .max) <= 5 }

@@ -11,8 +11,38 @@ final class GlobalHotKeys {
     struct Combo: Hashable {
         let keyCode: UInt32
         let modifiers: UInt32
-        /// ⌘⇧2 abre o launcher.
-        static let launcher = Combo(keyCode: UInt32(kVK_ANSI_2), modifiers: UInt32(cmdKey | shiftKey))
+        /// ⌘⇧2 abre o launcher (padrão; dá para trocar em Ajustes → Atalhos).
+        static let defaultLauncher = Combo(keyCode: UInt32(kVK_ANSI_2), modifiers: UInt32(cmdKey | shiftKey))
+
+        /// Combinação salva nos Ajustes.
+        static var launcher: Combo {
+            let d = UserDefaults.standard
+            guard let code = d.object(forKey: AppSettings.launcherKeyCode) as? Int,
+                  let mods = d.object(forKey: AppSettings.launcherModifiers) as? Int else { return defaultLauncher }
+            return Combo(keyCode: UInt32(code), modifiers: UInt32(mods))
+        }
+
+        /// Converte um NSEvent de tecla (gravador de atalho). Exige ⌘, ⌃ ou ⌥.
+        static func from(_ event: NSEvent) -> Combo? {
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            guard !flags.isDisjoint(with: [.command, .control, .option]) else { return nil }
+            var mods = 0
+            if flags.contains(.command) { mods |= cmdKey }
+            if flags.contains(.shift) { mods |= shiftKey }
+            if flags.contains(.option) { mods |= optionKey }
+            if flags.contains(.control) { mods |= controlKey }
+            return Combo(keyCode: UInt32(event.keyCode), modifiers: UInt32(mods))
+        }
+
+        /// Texto do atalho: símbolos na ordem do macOS (⌃⌥⇧⌘) + tecla.
+        func display(key: String) -> String {
+            var s = ""
+            if modifiers & UInt32(controlKey) != 0 { s += "⌃" }
+            if modifiers & UInt32(optionKey) != 0 { s += "⌥" }
+            if modifiers & UInt32(shiftKey) != 0 { s += "⇧" }
+            if modifiers & UInt32(cmdKey) != 0 { s += "⌘" }
+            return s + key
+        }
     }
 
     private var refs: [UInt32: EventHotKeyRef] = [:]

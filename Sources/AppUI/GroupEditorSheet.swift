@@ -16,6 +16,9 @@ struct GroupEditorSheet: View {
     @State private var color = GroupColor.blue
     @State private var icon = "folder"
     @State private var showInMenuBar = true
+    @State private var protection = GroupProtection.none
+    @State private var blur = false
+    @State private var exporting = false
     @State private var confirmDelete = false
     @State private var moveTo: UUID?
     @State private var error: String?
@@ -67,10 +70,31 @@ struct GroupEditorSheet: View {
                 }
             }
 
+            VStack(alignment: .leading, spacing: 6) {
+                Picker("Proteção", selection: $protection) {
+                    Text("Nenhuma").tag(GroupProtection.none)
+                    Text("1x por sessão").tag(GroupProtection.oncePerSession)
+                    Text("Touch ID a cada cópia").tag(GroupProtection.everyCopy)
+                }
+                .pickerStyle(.segmented)
+                Text(protectionHint)
+                    .font(.subheadline).foregroundStyle(DS.Label.secondary)
+                    .contentTransition(.opacity)
+                    .animation(.easeInOut(duration: 0.15), value: protection)
+            }
+
+            Toggle(isOn: $blur) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Esconder códigos até passar o mouse")
+                    Text("Útil ao compartilhar a tela com o cliente.").font(.subheadline).foregroundStyle(DS.Label.secondary)
+                }
+            }
+            .toggleStyle(.switch)
+
             Toggle(isOn: $showInMenuBar) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Mostrar na barra de menu")
-                    Text("Aparece no launcher (⌘⇧2). Desligue para grupos que não devem surgir ao compartilhar a tela.")
+                    Text("Aparece no launcher (\(AppSettings.launcherShortcut)). Desligue para grupos que não devem surgir ao compartilhar a tela.")
                         .font(.subheadline).foregroundStyle(DS.Label.secondary)
                 }
             }
@@ -80,6 +104,7 @@ struct GroupEditorSheet: View {
 
             HStack {
                 if editing != nil {
+                    Button("Exportar grupo (cifrado)…") { exporting = true }
                     Button("Excluir grupo", role: .destructive) { confirmDelete = true }
                         .foregroundStyle(DS.Timer.danger)
                         .disabled(groups.count <= 1)
@@ -96,6 +121,9 @@ struct GroupEditorSheet: View {
         .frame(width: 500)
         .onAppear(perform: load)
         .sheet(isPresented: $confirmDelete) { deleteSheet }
+        .sheet(isPresented: $exporting) {
+            BackupPasswordSheet(mode: .export(group: editing))
+        }
     }
 
     /// Excluir com contas: escolher o grupo de destino (nunca apaga contas junto).
@@ -128,17 +156,47 @@ struct GroupEditorSheet: View {
         color = GroupColor.named(group.colorName)
         icon = group.iconName
         showInMenuBar = group.showInMenuBar
+        protection = GroupProtection(rawValue: group.protection) ?? .none
+        blur = group.blurCodesUntilHover
+    }
+
+    private var protectionHint: String {
+        switch protection {
+        case .none: "Os códigos aparecem e copiam direto."
+        case .oncePerSession: "Pede Touch ID uma vez; depois fica liberado até o Keyport bloquear."
+        case .everyCopy: "Copiar código, e-mail ou senha deste grupo sempre pede Touch ID — inclusive pelo launcher."
+        }
     }
 
     private func save() {
+        // Mudar a proteção de um grupo existente exige Touch ID (Figma 04 [1]).
+        if let group = editing, group.protection != protection.rawValue {
+            Task {
+                guard await services.authenticator.authenticate(reason: "mudar a proteção do grupo \(group.name)") else {
+                    error = "A proteção não mudou: Touch ID cancelado."
+                    return
+                }
+                commit()
+            }
+            return
+        }
+        commit()
+    }
+
+    private func commit() {
         if let group = editing {
+            group.protection = protection.rawValue
+            group.blurCodesUntilHover = blur
             group.name = trimmed
             group.colorName = color.rawValue
             group.iconName = icon
             group.showInMenuBar = showInMenuBar
             try? services.library.context.save()
         } else {
-            services.library.addGroup(name: trimmed, colorName: color.rawValue, iconName: icon).showInMenuBar = showInMenuBar
+            let group = services.library.addGroup(name: trimmed, colorName: color.rawValue, iconName: icon)
+            group.showInMenuBar = showInMenuBar
+            group.protection = protection.rawValue
+            group.blurCodesUntilHover = blur
             try? services.library.context.save()
         }
         onDone(nil)

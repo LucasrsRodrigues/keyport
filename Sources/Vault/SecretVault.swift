@@ -9,6 +9,9 @@ public protocol SecretVault: Sendable {
     func update(_ secret: Data, ref: String) throws
     /// Lê o segredo; pede Touch ID (ou senha do Mac) se o item exigir presença do usuário.
     func read(ref: String, reason: String) throws -> Data
+    /// Lê sem pedir presença. Só para quem já autenticou o usuário (exportar backup) ou para o
+    /// backup automático configurado por ele.
+    func readSkippingPresence(ref: String) throws -> Data
     func delete(ref: String) throws
 }
 
@@ -77,6 +80,16 @@ public final class KeychainVault: SecretVault, @unchecked Sendable {
         return data
     }
 
+    public func readSkippingPresence(ref: String) throws -> Data {
+        var query = baseQuery(ref)
+        query[kSecReturnData as String] = true
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound { throw VaultError.notFound }
+        guard status == errSecSuccess, let data = item as? Data else { throw VaultError.keychain(status) }
+        return data
+    }
+
     public func delete(ref: String) throws {
         let status = SecItemDelete(baseQuery(ref) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw VaultError.keychain(status) }
@@ -133,6 +146,13 @@ public final class InMemoryVault: SecretVault, @unchecked Sendable {
         try lock.withLock {
             guard let (data, presence) = items[ref] else { throw VaultError.notFound }
             if presence && !allowPresence { throw VaultError.authenticationFailed }
+            return data
+        }
+    }
+
+    public func readSkippingPresence(ref: String) throws -> Data {
+        try lock.withLock {
+            guard let (data, _) = items[ref] else { throw VaultError.notFound }
             return data
         }
     }

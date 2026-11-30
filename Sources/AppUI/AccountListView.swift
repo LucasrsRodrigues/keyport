@@ -139,13 +139,18 @@ struct AccountRow: View {
 
     @ViewBuilder private var codeStack: some View {
         VStack(alignment: .trailing, spacing: 0) {
-            if let display, let code = display.code {
+            if display?.locked == true {
+                Text("••• •••").font(DS.Font.codeRow).foregroundStyle(DS.Label.tertiary)
+            } else if let display, let code = display.code {
                 Text(CodeFormat.grouped(code))
                     .font(DS.Font.codeRow)
                     .foregroundStyle(display.isExpiring ? AnyShapeStyle(DS.Timer.danger) : AnyShapeStyle(DS.code))
                     .contentTransition(.numericText())
                     .animation(.easeInOut(duration: 0.25), value: code)
-                if display.isExpiring, let next = display.next {
+                    // Esconder até passar o mouse (opção do grupo, Figma 01 [6]).
+                    .blur(radius: blurred ? 6 : 0)
+                    .animation(.easeOut(duration: 0.15), value: blurred)
+                if display.isExpiring, let next = display.next, !blurred {
                     Text("próximo  \(CodeFormat.grouped(next))")
                         .font(DS.Font.codeSmall)
                         .foregroundStyle(DS.Label.secondary)
@@ -161,8 +166,12 @@ struct AccountRow: View {
         .animation(.easeOut(duration: 0.18), value: display?.isExpiring)
     }
 
+    private var blurred: Bool { record.group?.blurCodesUntilHover == true && !hovering }
+
     @ViewBuilder private var trailing: some View {
-        if let remaining = display?.remaining, let period = display?.period {
+        if display?.locked == true {
+            Image(systemName: "touchid").foregroundStyle(DS.Label.tertiary).frame(width: 20, height: 20).help("Grupo protegido: copiar pede Touch ID")
+        } else if let remaining = display?.remaining, let period = display?.period {
             TimerRing(remaining: remaining, period: period).frame(width: 20, height: 20)
         } else {
             Image(systemName: "arrow.clockwise").foregroundStyle(DS.Label.tertiary).frame(width: 20, height: 20)

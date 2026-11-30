@@ -219,6 +219,78 @@ public final class Library {
         return try JSONDecoder().decode([RecoveryCode].self, from: data)
     }
 
+    // MARK: Onda 5 — backup
+
+    public struct RestoreSummary: Equatable, Sendable {
+        public var added = 0
+        public var skippedDuplicates = 0
+        public var groupsCreated = 0
+        public var invalid = 0
+    }
+
+    /// Monta o backup (com segredos). Lê sem pedir presença: chame só depois de autenticar o usuário
+    /// ou no backup automático. `group` limita a um grupo (“Exportar grupo”).
+    public func makeBackup(group only: GroupRecord? = nil) throws -> BackupPayload {
+        let groups = groups().filter { only == nil || $0.id == only?.id }
+        let ids = Set(groups.map(\.id))
+        var accounts: [BackupPayload.Account] = []
+        for record in allAccounts() where only == nil || ids.contains(record.group?.id ?? UUID()) {
+            let secret = try vault.readSkippingPresence(ref: record.secretRef)
+            let password = try record.passwordRef.map { String(decoding: try vault.readSkippingPresence(ref: $0), as: UTF8.self) }
+            let recovery = try record.recoveryRef.map { try JSONDecoder().decode([RecoveryCode].self, from: try vault.readSkippingPresence(ref: $0)) }
+            accounts.append(BackupPayload.Account(
+                id: record.id, groupID: record.group?.id, uri: record.otpAccount(secret: secret).uri,
+                issuer: record.issuer, name: record.name, email: record.email, url: record.url, notes: record.notes,
+                password: password, recoveryCodes: recovery, isFavorite: record.isFavorite, archived: record.archived,
+                order: record.order, createdAt: record.createdAt))
+        }
+        let backupGroups = groups.map {
+            BackupPayload.Group(id: $0.id, name: $0.name, colorName: $0.colorName, iconName: $0.iconName, order: $0.order,
+                                protection: $0.protection, showInMenuBar: $0.showInMenuBar, showInSpotlight: $0.showInSpotlight,
+                                blurCodesUntilHover: $0.blurCodesUntilHover)
+        }
+        return BackupPayload(groups: backupGroups, accounts: accounts)
+    }
+
+    /// Restaura: grupos casam por id ou nome (senão são criados); contas com segredo já existente são puladas.
+    public func restore(_ payload: BackupPayload) throws -> RestoreSummary {
+        var summary = RestoreSummary()
+        var groupMap: [UUID: GroupRecord] = [:]
+        for g in payload.groups.sorted(by: { $0.order < $1.order }) {
+            if let existing = groups().first(where: { $0.id == g.id || $0.name.caseInsensitiveCompare(g.name) == .orderedSame }) {
+                groupMap[g.id] = existing
+            } else {
+                let created = addGroup(name: g.name, colorName: g.colorName, iconName: g.iconName)
+                created.protection = g.protection
+                created.showInMenuBar = g.showInMenuBar
+                created.showInSpotlight = g.showInSpotlight
+                created.blurCodesUntilHover = g.blurCodesUntilHover
+                groupMap[g.id] = created
+                summary.groupsCreated += 1
+            }
+        }
+        ensureDefaultGroups()
+        for a in payload.accounts {
+            guard var otp = try? OTPAccount(uri: a.uri) else { summary.invalid += 1; continue }
+            if findDuplicate(secret: otp.secret) != nil { summary.skippedDuplicates += 1; continue }
+            otp.issuer = a.issuer.isEmpty ? nil : a.issuer
+            otp.name = a.name
+            guard let group = a.groupID.flatMap({ groupMap[$0] }) ?? groups().first else { continue }
+            let record = try add(otp, to: group)
+            record.email = a.email
+            record.url = a.url
+            record.notes = a.notes
+            record.isFavorite = a.isFavorite
+            record.archived = a.archived
+            record.createdAt = a.createdAt
+            if let password = a.password, !password.isEmpty { try setPassword(password, for: record) }
+            if let codes = a.recoveryCodes, !codes.isEmpty { try setRecoveryCodes(codes, for: record) }
+            summary.added += 1
+        }
+        try context.save()
+        return summary
+    }
+
     /// Esquece as sementes lidas (bloqueio do app, Onda 5).
     public func forgetSecrets() { secretCache.removeAll() }
 }

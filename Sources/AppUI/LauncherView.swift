@@ -90,6 +90,9 @@ struct LauncherView: View {
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
             Divider()
+            if services.isLocked {
+                lockedBody
+            } else {
             ScrollViewReader { proxy in
                 ScrollView {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -100,6 +103,7 @@ struct LauncherView: View {
                     }
                 }
                 .onChange(of: selected) { _, i in proxy.scrollTo(i) }
+            }
             }
             Divider()
             HStack(spacing: 14) {
@@ -116,6 +120,20 @@ struct LauncherView: View {
         .onChange(of: query) { selected = 0 }
         .onKeyPress(.downArrow) { selected = min(selected + 1, max(rows.count - 1, 0)); return .handled }
         .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
+    }
+
+    /// Launcher bloqueado (Figma 10b): a busca continua aceitando texto; resultados depois do Touch ID.
+    private var lockedBody: some View {
+        VStack(spacing: 10) {
+            Spacer()
+            Image(systemName: "touchid").font(.system(size: 36)).foregroundStyle(DS.Timer.danger)
+            Text("Toque no Touch ID para ver os resultados").font(.body.weight(.semibold))
+            Text("A busca digitada é mantida depois de desbloquear.").font(.callout).foregroundStyle(DS.Label.secondary)
+            Button("Desbloquear") { Task { await services.unlock(); focused = true } }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+        .task { await services.unlock(); focused = true }
     }
 
     @ViewBuilder
@@ -213,9 +231,13 @@ struct LauncherRow: View {
                     .foregroundStyle(highlighted ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(DS.Label.secondary))
             }
             Spacer(minLength: 8)
-            if let code = display?.code {
+            if display?.locked == true {
+                Text("••• •••").font(DS.Font.codeCompact).foregroundStyle(highlighted ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(DS.Label.tertiary))
+                Image(systemName: "touchid").font(.caption).foregroundStyle(highlighted ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(DS.Label.tertiary))
+            } else if let code = display?.code {
                 Text(CodeFormat.grouped(code))
                     .font(DS.Font.codeCompact)
+                    .blur(radius: record.group?.blurCodesUntilHover == true && !highlighted ? 5 : 0)
                     .foregroundStyle(highlighted ? AnyShapeStyle(.white) : display?.isExpiring == true ? AnyShapeStyle(DS.Timer.danger) : AnyShapeStyle(DS.code))
                 if let remaining = display?.remaining, let period = display?.period {
                     TimerRing(remaining: remaining, period: period, lineWidth: 2.5).frame(width: 16, height: 16)

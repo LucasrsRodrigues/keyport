@@ -10,6 +10,14 @@ public enum AppSettings {
     public static let launcherHotKey = "general.launcherHotKey"
     public static let clipboardSeconds = "general.clipboardSeconds"
     public static let copyNextNearExpiry = "general.copyNextNearExpiry"
+    static let launcherKeyCode = "shortcuts.launcherKeyCode"
+    static let launcherModifiers = "shortcuts.launcherModifiers"
+    static let launcherKeyLabel = "shortcuts.launcherKeyLabel"
+
+    /// Texto do atalho do launcher (ex.: ⌘⇧2).
+    static var launcherShortcut: String {
+        GlobalHotKeys.Combo.launcher.display(key: UserDefaults.standard.string(forKey: launcherKeyLabel) ?? "2")
+    }
 
     static func flag(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
     static var clipboardClearAfter: Int { UserDefaults.standard.object(forKey: clipboardSeconds) as? Int ?? 30 }

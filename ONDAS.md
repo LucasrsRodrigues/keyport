@@ -8,7 +8,7 @@ Cada onda termina com o app abrindo e algo novo funcionando de ponta a ponta. Te
 | **2. Adicionar e importar** ✅ | Sheet "Adicionar conta" completa: selecionar área do QR na tela, arrastar/colar imagem, colar link, manual, avançado (algoritmo, dígitos, período, HOTP, Steam), validação e aviso de duplicada; importar exportação do Google (vários lotes) com revisão; ícones offline pelo emissor (subconjunto do Simple Icons + monograma) | 03, 06a (só Google) | Migrar todas as suas contas do Google Authenticator e ler o QR de um site novo direto da tela |
 | **3. Inspector e credenciais** ✅ | Inspector da conta (código grande, próximo, copiar); credenciais opcionais (e-mail/usuário, senha no Keychain, URL, notas) com aviso; códigos de recuperação (colar, marcar usado, restam N); favoritos, busca ⌘F (nome, emissor, e-mail, URL), arrastar conta entre grupos, arquivar, editar e excluir conta | 01 (inspector), 07 | Guardar uma conta de teste de cliente com e-mail e senha e achar tudo pela busca |
 | **4. Barra de menu e launcher** ✅ | Ícone na barra de menu + painel launcher (NSPanel) com ⌘⇧2 global (reaproveitar hotkey/LauncherPanel do Shellport); busca, ↑↓, ↩ código, ⌥↩ e-mail, ⇧↩ senha, ⌘1–9; recentes; toast; só grupos com "Mostrar na barra de menu"; opção de rodar sem ícone no Dock | 02 (sem sequência) | Copiar qualquer código em ~2 s sem abrir a janela |
-| **5. Segurança e backup** | Proteção por grupo (nenhuma / 1x por sessão / Touch ID a cada cópia; linha "Locked"); senha e códigos de recuperação sempre com Touch ID; bloqueio do app (inatividade, tela do Mac, ⌃⌘L); `sharingType = .none` em janelas e painéis; esconder códigos até hover; Ajustes (Geral, Segurança, Atalhos, Backup); backup `.keyportbackup` cifrado (exportar, restaurar, automático numa pasta) | 04 (completo), 09, 10 | Usar só o Keyport por uma semana, com backup automático ligado e restaurado uma vez num usuário de teste |
+| **5. Segurança e backup** ✅ | Proteção por grupo (nenhuma / 1x por sessão / Touch ID a cada cópia; linha "Locked"); senha e códigos de recuperação sempre com Touch ID; bloqueio do app (inatividade, tela do Mac, ⌃⌘L); `sharingType = .none` em janelas e painéis; esconder códigos até hover; Ajustes (Geral, Segurança, Atalhos, Backup); backup `.keyportbackup` cifrado (exportar, restaurar, automático numa pasta) | 04 (completo), 09, 10 | Usar só o Keyport por uma semana, com backup automático ligado e restaurado uma vez num usuário de teste |
 
 Critério de saída da Fase 1: o Keyport substitui o autenticador atual no dia a dia — todas as contas migradas, códigos batendo, backup testado.
 
@@ -33,6 +33,13 @@ Critério de saída da Fase 1: o Keyport substitui o autenticador atual no dia a
 - **Janela única** (`Window` em vez de `WindowGroup`): “Abrir Keyport” traz a mesma janela.
 - **Ajustes → Geral entrou agora** (estava na Onda 5) porque a opção “sem ícone no Dock” e o atalho precisavam de lugar. Segurança, Atalhos e Backup continuam na Onda 5.
 - **Toast fora da janela** vira um HUD flutuante na parte de baixo da tela, que também não aparece em gravação de tela.
+
+**Status Onda 5 (30/11/2026):** no código — proteção por grupo (nenhuma / 1x por sessão / Touch ID a cada cópia, código revelado por 30 s; mudar a proteção pede Touch ID), linhas “••• •••” com Touch ID na lista, no inspector e no launcher; esconder códigos até passar o mouse; bloqueio do app (ao abrir, após N min sem uso pelo tempo ocioso do sistema, junto com a tela do Mac, ⌃⌘L) com tela de bloqueio e launcher bloqueado mantendo a busca; janelas e Ajustes com `sharingType = .none`; Ajustes com Segurança (mudanças pedem Touch ID), Atalhos (gravador do atalho do launcher) e Backup; `.keyportbackup` (PBKDF2-SHA256 600 mil + AES-256-GCM) para exportar tudo ou um grupo, restaurar pulando duplicadas e backup automático numa pasta (diário, semanal ou 1 min depois de alterar; mantém os N mais novos; senha própria no Keychain). 50 testes. Teste manual confirmado pelo usuário; falta a semana de uso (critério de saída da Fase 1).
+
+**Decisões da Onda 5:**
+- **A proteção por grupo é da interface, não do Keychain:** a semente continua num item sem presença; o app decide quando mostrar/copiar e pede Touch ID com `LAContext`. Mesma limitação do Shellport sem equipe paga.
+- **Backup automático lê senhas e códigos de recuperação sem Touch ID** (`readSkippingPresence`), porque roda sozinho; a senha do backup fica no Keychain. Exportar manualmente pede Touch ID.
+- **Bloquear ao abrir vem ligado** (só quando já há contas).
 
 ## O que muda em relação ao PLANO.md
 

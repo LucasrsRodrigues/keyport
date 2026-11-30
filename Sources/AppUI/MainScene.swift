@@ -16,6 +16,8 @@ public struct MainScene: Scene {
             container = c
             let services = AppServices(container: c)
             services.library.ensureDefaultGroups()
+            services.startSecurityMonitors()
+            services.backup.start()
             _services = State(initialValue: services)
         } catch {
             fatalError("Não foi possível abrir a biblioteca do Keyport: \(error)")
@@ -35,6 +37,10 @@ public struct MainScene: Scene {
         .commands {
             // ⌘N é “Adicionar conta” (botão da toolbar), não “nova janela”.
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .appSettings) {
+                Button("Bloquear Keyport") { services.lock(); services.lockedAt = .now }
+                    .keyboardShortcut("l", modifiers: [.control, .command])
+            }
         }
 
         // Barra de menu (Figma 02). A ligação só grava quando o valor muda: ligada direto ao
@@ -49,7 +55,11 @@ public struct MainScene: Scene {
         .menuBarExtraStyle(.window)
 
         Settings {
-            SettingsView().environment(services)
+            SettingsView()
+                .environment(services)
+                .modelContainer(container)
+                .hiddenFromScreenCapture()
+                .overlay { if services.isLocked { LockScreenView() } }
         }
     }
 }
