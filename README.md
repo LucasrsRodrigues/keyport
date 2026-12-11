@@ -50,7 +50,7 @@ xattr -dr com.apple.quarantine /Applications/Keyport.app
 Confira o arquivo baixado com o `.sha256` publicado junto:
 
 ```bash
-shasum -a 256 -c Keyport-1.0.0.dmg.sha256
+shasum -a 256 -c Keyport-1.0.1.dmg.sha256
 ```
 
 Com a assinatura ad-hoc, as permissões de Gravação de Tela (ler QR da tela) e Acessibilidade (colar na sequência e digitar o código) podem ser pedidas de novo depois de cada atualização.
