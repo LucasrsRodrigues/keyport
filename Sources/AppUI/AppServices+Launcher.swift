@@ -125,14 +125,17 @@ final class FloatingToast {
     func show(_ toast: AppServices.Toast) {
         let p = panel ?? make()
         panel = p
-        let host = NSHostingView(rootView: ToastView(systemImage: toast.systemImage, message: toast.message, detail: toast.detail).padding(24))
-        host.layoutSubtreeIfNeeded()
-        p.contentView = host
-        let size = host.fittingSize
+        let content = ToastView(systemImage: toast.systemImage, message: toast.message, detail: toast.detail).padding(24)
+        // Mede fora da janela e fixa o tamanho antes de pôr o conteúdo. Com o sizingOptions padrão o
+        // NSHostingView prendia o mín./máx. do painel ao conteúdo; logo depois do Touch ID isso entrava
+        // em loop de constraints e o macOS derrubava o app (“Update Constraints in Window”).
+        let size = NSHostingController(rootView: content).sizeThatFits(in: NSSize(width: 640, height: 400))
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
-        if let f = screen?.visibleFrame {
-            p.setFrame(NSRect(x: f.midX - size.width / 2, y: f.minY + 56, width: size.width, height: size.height), display: true)
-        }
+        let f = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        p.setFrame(NSRect(x: f.midX - size.width / 2, y: f.minY + 56, width: size.width, height: size.height), display: false)
+        let host = NSHostingView(rootView: content)
+        host.sizingOptions = []
+        p.contentView = host
         p.alphaValue = 0
         p.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { $0.duration = 0.18; p.animator().alphaValue = 1 }

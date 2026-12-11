@@ -144,7 +144,10 @@ final class SequenceHUD {
     func show(_ controller: SequenceController) {
         let p = panel ?? make()
         panel = p
-        let host = NSHostingView(rootView: SequenceHUDView(controller: controller).padding(20))
+        let host = NSHostingView(rootView: SequenceHUDView(controller: controller).padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity))
+        // Tamanho fixo (560×96): o conteúdo muda a cada segundo e não pode redimensionar a janela.
+        host.sizingOptions = []
         p.contentView = host
         let size = NSSize(width: 560, height: 96)
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main

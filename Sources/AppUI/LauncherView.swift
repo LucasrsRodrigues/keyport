@@ -17,9 +17,12 @@ final class LauncherPanelController {
         if isVisible { close(); return }
         let p = panel ?? makePanel()
         panel = p
-        p.contentView = NSHostingView(rootView: LauncherView(onClose: { [weak self] in self?.close() })
+        let host = NSHostingView(rootView: LauncherView(onClose: { [weak self] in self?.close() })
             .environment(services)
             .modelContainer(services.container))
+        host.sizingOptions = []
+        p.contentView = host
+        p.setContentSize(NSSize(width: LauncherView.width, height: LauncherView.height))
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         if let f = screen?.visibleFrame {
             p.setFrameTopLeftPoint(NSPoint(x: f.midX - p.frame.width / 2, y: f.maxY - f.height * 0.18))
