@@ -19,7 +19,7 @@ O **Keyport** é um autenticador de dois fatores (TOTP/HOTP) para macOS escrito 
 - **De qualquer app:** ⌘⇧2 abre uma busca flutuante; ↩ copia o código, ⌥↩ o e-mail, ⇧↩ a senha. Também no **⌘ Espaço** (Spotlight), em Atalhos e na Siri.
 - **Contas de teste de clientes:** e-mail e senha opcionais por conta, cliente/projeto e validade (com aviso 7 dias antes). A **sequência** ⌘↩ cola e-mail → senha → código com ⌃⌘V, e **Digitar código** (⌃↩) serve para sites que bloqueiam colar.
 - **Adicionar sem celular:** lê o QR que está na tela, de uma imagem, da área de transferência ou pela câmera do iPhone (Continuity Camera).
-- **Importar** do Google Authenticator (QR de exportação), Proton Authenticator, 2FAS, Aegis (inclusive cifrado), Ente Auth, Bitwarden e 1Password (com usuário, senha e URL). Authy e Microsoft Authenticator, que não exportam, têm um **recadastro guiado** com o progresso salvo.
+- **Importar** do Google Authenticator (QR de exportação), Proton Authenticator, 2FAS, Aegis (inclusive cifrado), Ente Auth, Sekura, Bitwarden e 1Password (com usuário, senha e URL). Authy e Microsoft Authenticator, que não exportam, têm um **recadastro guiado** com o progresso salvo.
 - **Códigos de recuperação** guardados por conta, com “restam N de M”, e **Mostrar QR** para passar uma conta para o celular (fecha sozinho em 45 s e não aparece em gravações).
 - **Saúde do cofre:** contas vencidas, duplicadas, com poucos ou nenhum código de recuperação e backup atrasado, cada alerta com a sua ação.
 - **Backup cifrado** automático (diário, semanal ou ao alterar) para qualquer pasta, inclusive o iCloud Drive, e exportação de um grupo só.
@@ -50,7 +50,7 @@ xattr -dr com.apple.quarantine /Applications/Keyport.app
 Confira o arquivo baixado com o `.sha256` publicado junto:
 
 ```bash
-shasum -a 256 -c Keyport-1.0.1.dmg.sha256
+shasum -a 256 -c Keyport-1.0.2.dmg.sha256
 ```
 
 Com a assinatura ad-hoc, as permissões de Gravação de Tela (ler QR da tela) e Acessibilidade (colar na sequência e digitar o código) podem ser pedidas de novo depois de cada atualização.
@@ -130,7 +130,7 @@ Regera o ícone do app, as imagens do README e o fundo do `.dmg` a partir das vi
 | `App/` | Alvo do app (`@main`, App Intents do Spotlight, ícone e Info.plist). Projeto gerado pelo XcodeGen a partir de `project.yml`. |
 | `Sources/OTPKit` | TOTP, HOTP e Steam Guard, Base32, `otpauth://` e a exportação do Google (protobuf) — sem dependências |
 | `Sources/Vault` | SwiftData (grupos e contas), cofre no Keychain, backup cifrado e Saúde do cofre |
-| `Sources/Importers` | Arquivos de outros apps: Proton, 2FAS, Aegis (com scrypt próprio), Ente, Bitwarden e 1Password |
+| `Sources/Importers` | Arquivos de outros apps: Proton, 2FAS, Aegis (com scrypt próprio), Ente, Sekura, Bitwarden e 1Password |
 | `Sources/AppUI` | Telas SwiftUI, barra de menus, busca flutuante, sequência, leitura de QR e atalhos globais |
 | `Sources/DesignSystem` | Cores, componentes, a marca e os glifos das marcas de serviço |
 | `Sources/Snapshots`, `Sources/Brand` | Ferramentas de desenvolvimento (capturas, ícone, banner e fundo do .dmg) |
