@@ -6,7 +6,7 @@ Provas descartáveis antes da interface. O que vale para o app de verdade fica e
 
 ```bash
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer   # xcode-select aponta para as CLT
-cd ~/Developer/playground/keyport && swift test                      # OTPKit
+cd ~/Developer/ports/keyport && swift test                      # OTPKit
 cd Phase0 && swift build && .build/debug/otp                         # CLI de prova
 cd IntentLab && xcodegen generate && xcodebuild -project IntentLab.xcodeproj -scheme IntentLab -derivedDataPath build.noindex build
 open "build.noindex/Build/Products/Debug/Keyport IntentLab.app"
