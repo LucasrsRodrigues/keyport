@@ -26,6 +26,7 @@ public enum ImportFormat: String, Sendable, CaseIterable {
     case ente = "Ente Auth"
     case bitwarden = "Bitwarden"
     case onePassword = "1Password"
+    case sekura = "Sekura"
     case text = "Lista de links otpauth://"
 }
 
@@ -53,7 +54,7 @@ public enum ImportError: Error, Equatable, CustomStringConvertible {
         switch self {
         case .needsPassword(let f): "O arquivo do \(f.rawValue) está protegido por senha."
         case .wrongPassword: "Senha errada (ou arquivo corrompido)."
-        case .unrecognized: "Não reconheci o arquivo. Use a exportação do Proton, 2FAS, Aegis, Ente, Bitwarden (.json) ou 1Password (.1pux)."
+        case .unrecognized: "Não reconheci o arquivo. Use a exportação do Proton, 2FAS, Aegis, Ente, Bitwarden, Sekura (.json) ou 1Password (.1pux)."
         case .unsupported(let why): why
         case .empty: "O arquivo não tem nenhuma conta com MFA."
         }
@@ -69,7 +70,9 @@ public enum Importers {
         }
         if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             let result: ImportResult
-            if object["servicesEncrypted"] != nil || object["services"] != nil {
+            if Importers.string(object["app"]).lowercased() == "sekura" {
+                result = try Sekura.read(object, password: password)
+            } else if object["servicesEncrypted"] != nil || object["services"] != nil {
                 result = try TwoFAS.read(object, password: password)
             } else if object["header"] != nil, object["db"] != nil {
                 result = try Aegis.read(object, password: password)
@@ -155,6 +158,96 @@ public enum Importers {
                            algorithm: .sha1, digits: 5, period: 30, counter: 0)
         }
         return account(issuer: issuer, name: name, secret: value, type: "totp", algorithm: .sha1, digits: 6, period: 30, counter: 0)
+    }
+}
+
+// MARK: - Sekura
+
+/// `{"app":"sekura","version":1,"encrypted":true,"kdf":"pbkdf2-sha256","iterations":…,"salt":b64,"data":b64}`.
+/// O formato não é documentado: a chave é PBKDF2-SHA256 (32 bytes) e `data` é a caixa “combined” do
+/// CryptoKit (nonce 12 + cifrado + tag 16), em AES-GCM ou ChaCha20-Poly1305. O conteúdo é lido de forma
+/// genérica: links otpauth:// ou objetos com `secret`.
+enum Sekura {
+    static func read(_ object: [String: Any], password: String?) throws -> ImportResult {
+        let payload: Data
+        if object["encrypted"] as? Bool == true {
+            guard let password, !password.isEmpty else { throw ImportError.needsPassword(.sekura) }
+            guard let salt = Data(base64Encoded: Importers.string(object["salt"])),
+                  let sealed = Data(base64Encoded: Importers.string(object["data"])), sealed.count > 28 else {
+                throw ImportError.unrecognized
+            }
+            let kdf = Importers.string(object["kdf"]).lowercased()
+            guard kdf.isEmpty || kdf == "pbkdf2-sha256" else { throw ImportError.unsupported("Backup do Sekura com \(kdf) não é suportado.") }
+            let key = ImportCrypto.pbkdf2SHA256(password: Data(password.utf8), salt: salt,
+                                                iterations: Importers.int(object["iterations"], 310_000), length: 32)
+            guard let plain = open(sealed, key: key) else { throw ImportError.wrongPassword }
+            payload = plain
+        } else if let data = object["data"] as? String, let decoded = Data(base64Encoded: data) {
+            payload = decoded
+        } else if let inner = object["data"] ?? object["accounts"] ?? object["items"],
+                  let data = try? JSONSerialization.data(withJSONObject: inner) {
+            payload = data
+        } else {
+            throw ImportError.unrecognized
+        }
+        return parse(payload)
+    }
+
+    static func open(_ sealed: Data, key: Data) -> Data? {
+        let symmetric = SymmetricKey(data: key)
+        if let box = try? AES.GCM.SealedBox(combined: sealed), let plain = try? AES.GCM.open(box, using: symmetric) { return plain }
+        if let box = try? ChaChaPoly.SealedBox(combined: sealed), let plain = try? ChaChaPoly.open(box, using: symmetric) { return plain }
+        return nil
+    }
+
+    /// Percorre o JSON decifrado: cada objeto com `secret` ou com um link otpauth:// vira uma conta.
+    static func parse(_ data: Data) -> ImportResult {
+        guard let root = try? JSONSerialization.jsonObject(with: data) else { return Importers.text(data, format: .sekura) }
+        var accounts: [ImportedAccount] = []
+        var skipped: [String] = []
+        func first(_ entry: [String: Any], _ keys: [String]) -> String {
+            for key in keys { let v = Importers.string(entry[key]); if !v.isEmpty { return v } }
+            return ""
+        }
+        func visit(_ node: Any) {
+            if let list = node as? [Any] { list.forEach(visit); return }
+            guard let entry = node as? [String: Any] else { return }
+            let issuer = first(entry, ["issuer", "service", "serviceName", "title", "site"])
+            let name = first(entry, ["account", "accountName", "name", "label", "username", "user", "email"])
+            let uri = entry.values.compactMap { $0 as? String }.first { $0.lowercased().hasPrefix("otpauth://") }
+            let secret = first(entry, ["secret", "secretKey", "totpSecret", "seed", "key"])
+            if uri != nil || !secret.isEmpty {
+                let otp: OTPAccount?
+                if let uri {
+                    otp = Importers.totpField(uri, issuer: issuer, name: name)
+                } else {
+                    otp = Importers.account(issuer: issuer, name: name, secret: secret.replacingOccurrences(of: " ", with: ""),
+                                            type: first(entry, ["type", "kind"]).isEmpty ? "totp" : first(entry, ["type", "kind"]),
+                                            algorithm: Importers.algorithm(entry["algorithm"]),
+                                            digits: Importers.int(entry["digits"], 6), period: Importers.int(entry["period"], 30),
+                                            counter: Importers.int(entry["counter"], 0))
+                }
+                if let otp {
+                    let pass = first(entry, ["password", "pass"])
+                    let login = first(entry, ["email", "username", "login"])
+                    accounts.append(ImportedAccount(otp: otp, email: login.isEmpty && name.contains("@") ? name : login,
+                                                    password: pass.isEmpty ? nil : pass,
+                                                    url: first(entry, ["url", "website", "domain"]), notes: first(entry, ["notes", "note"])))
+                } else {
+                    skipped.append("\(issuer.isEmpty ? name : issuer): segredo inválido")
+                }
+                return
+            }
+            entry.values.forEach(visit)
+        }
+        visit(root)
+        return ImportResult(format: .sekura, accounts: accounts, skipped: skipped)
+    }
+
+    /// Só para testes: cifra como o Sekura (AES-GCM combined).
+    static func encrypt(_ plain: Data, password: String, salt: Data, iterations: Int) throws -> Data {
+        let key = ImportCrypto.pbkdf2SHA256(password: Data(password.utf8), salt: salt, iterations: iterations, length: 32)
+        return try AES.GCM.seal(plain, using: SymmetricKey(data: key)).combined!
     }
 }
 

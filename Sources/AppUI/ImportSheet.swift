@@ -15,7 +15,7 @@ struct ImportRequest: Identifiable {
 
 /// De onde importar (Figma 06a).
 enum ImportSource: String, CaseIterable, Identifiable {
-    case google, proton, twoFAS, aegis, ente, bitwarden, onePassword, guided
+    case google, proton, twoFAS, aegis, ente, bitwarden, onePassword, sekura, guided
     var id: String { rawValue }
 
     var name: String {
@@ -27,6 +27,7 @@ enum ImportSource: String, CaseIterable, Identifiable {
         case .ente: "Ente Auth"
         case .bitwarden: "Bitwarden"
         case .onePassword: "1Password"
+        case .sekura: "Sekura"
         case .guided: "Authy / Microsoft"
         }
     }
@@ -38,6 +39,7 @@ enum ImportSource: String, CaseIterable, Identifiable {
         case .twoFAS: "arquivo .2fas"
         case .ente: "arquivo .txt"
         case .onePassword: "arquivo .1pux"
+        case .sekura: "arquivo .json"
         case .guided: "recadastro guiado"
         }
     }
@@ -51,6 +53,7 @@ enum ImportSource: String, CaseIterable, Identifiable {
         case .ente: "E"
         case .bitwarden: "B"
         case .onePassword: "1"
+        case .sekura: "S"
         case .guided: "!"
         }
     }
@@ -64,6 +67,7 @@ enum ImportSource: String, CaseIterable, Identifiable {
         case .ente: 0xA75CFF
         case .bitwarden: 0x175DDC
         case .onePassword: 0x1A8CFF
+        case .sekura: 0x2E7D6B
         case .guided: 0x8E8E93
         }
     }
@@ -78,13 +82,14 @@ enum ImportSource: String, CaseIterable, Identifiable {
         case .ente: "No Ente Auth: Ajustes → Dados → Exportar códigos → Texto simples (.txt)."
         case .bitwarden: "No Bitwarden: Ferramentas → Exportar cofre → .json (ou .json protegido por senha). Usuário, senha e URL vêm junto com o MFA."
         case .onePassword: "No 1Password para Mac: Arquivo → Exportar → escolha a conta → formato 1PUX. Usuário, senha e URL vêm junto com o MFA."
+        case .sekura: "No Sekura: exporte o backup (.json). Com ou sem senha — se tiver, o Keyport pede aqui."
         case .guided: "Authy e Microsoft Authenticator não exportam. O recadastro guiado ajuda a refazer o 2FA serviço por serviço, com o progresso salvo."
         }
     }
 
     var fileTypes: [UTType] {
         switch self {
-        case .proton, .aegis, .bitwarden: [.json]
+        case .proton, .aegis, .bitwarden, .sekura: [.json]
         case .twoFAS: [UTType(filenameExtension: "2fas") ?? .data, .json]
         case .ente: [.plainText, .text]
         case .onePassword: [UTType(filenameExtension: "1pux") ?? .data]

@@ -177,3 +177,24 @@ private func cbcEncrypt(_ data: Data, key: Data, iv: Data) -> Data {
     let aws = try #require(result.accounts.first)
     #expect(aws.otp.issuer == "AWS" && aws.email == "root@empresa.com" && aws.password == "pw" && aws.url == "https://aws.amazon.com" && aws.notes == "conta raiz")
 }
+
+// MARK: Sekura
+
+@Test func sekuraEncryptedBackup() throws {
+    let inner: [String: Any] = ["accounts": [
+        ["issuer": "AWS", "account": "root@empresa.com", "secret": secret, "digits": 6, "period": 30, "password": "pw"],
+        ["uri": "otpauth://totp/GitHub:lucas?secret=\(secret)&issuer=GitHub"],
+    ]]
+    let salt = Data((0..<16).map { UInt8($0) })
+    let sealed = try Sekura.encrypt(try json(inner), password: "senha", salt: salt, iterations: 1000)
+    let file: [String: Any] = ["app": "sekura", "version": 1, "encrypted": true, "kdf": "pbkdf2-sha256",
+                               "iterations": 1000, "salt": salt.base64EncodedString(), "data": sealed.base64EncodedString()]
+    #expect(throws: ImportError.needsPassword(.sekura)) { try Importers.read(try json(file)) }
+    #expect(throws: ImportError.wrongPassword) { try Importers.read(try json(file), password: "errada") }
+    let result = try Importers.read(try json(file), password: "senha")
+    #expect(result.format == .sekura)
+    #expect(result.accounts.count == 2)
+    let aws = try #require(result.accounts.first { $0.otp.issuer == "AWS" })
+    #expect(aws.email == "root@empresa.com" && aws.password == "pw")
+    #expect(result.accounts.contains { $0.otp.issuer == "GitHub" && $0.otp.name == "lucas" })
+}
