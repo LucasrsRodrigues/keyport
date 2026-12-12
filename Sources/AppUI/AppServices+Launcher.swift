@@ -125,17 +125,17 @@ final class FloatingToast {
     func show(_ toast: AppServices.Toast) {
         let p = panel ?? make()
         panel = p
-        let content = ToastView(systemImage: toast.systemImage, message: toast.message, detail: toast.detail).padding(24)
-        // Mede fora da janela e fixa o tamanho antes de pôr o conteúdo. Com o sizingOptions padrão o
-        // NSHostingView prendia o mín./máx. do painel ao conteúdo; logo depois do Touch ID isso entrava
-        // em loop de constraints e o macOS derrubava o app (“Update Constraints in Window”).
-        let size = NSHostingController(rootView: content).sizeThatFits(in: NSSize(width: 640, height: 400))
+        // Toast em AppKit puro, com frames calculados à mão (sem NSHostingView nem Auto Layout).
+        // O painel tem tão poucas views que o AppKit só tolera ~2 passes de constraints por ciclo;
+        // com SwiftUI dentro, qualquer nova proposta de tamanho no instante em que o Touch ID fecha
+        // estourava o limite e o macOS derrubava o app (“Update Constraints in Window”) — mesmo com
+        // sizingOptions = [] (v1.0.1). Visual igual ao ToastView do DesignSystem.
+        let content = Self.makeContent(toast)
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         let f = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        p.setFrame(NSRect(x: f.midX - size.width / 2, y: f.minY + 56, width: size.width, height: size.height), display: false)
-        let host = NSHostingView(rootView: content)
-        host.sizingOptions = []
-        p.contentView = host
+        let size = content.frame.size
+        p.setFrame(NSRect(x: (f.midX - size.width / 2).rounded(), y: f.minY + 56, width: size.width, height: size.height), display: false)
+        p.contentView = content
         p.alphaValue = 0
         p.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { $0.duration = 0.18; p.animator().alphaValue = 1 }
@@ -145,6 +145,76 @@ final class FloatingToast {
             guard !Task.isCancelled, let p else { return }
             NSAnimationContext.runAnimationGroup({ $0.duration = 0.25; p.animator().alphaValue = 0 }, completionHandler: { MainActor.assumeIsolated { p.orderOut(nil) } })
         }
+    }
+
+    /// Cápsula com material, ícone, mensagem e detalhe; margem de 24 pt para a sombra.
+    static func makeContent(_ toast: AppServices.Toast) -> NSView {
+        let margin: CGFloat = 24, padH: CGFloat = 14, padV: CGFloat = 8, gap = DS.Space.s
+
+        func label(_ text: String, _ font: NSFont, _ color: NSColor) -> NSTextField {
+            let l = NSTextField(labelWithString: text)
+            l.font = font
+            l.textColor = color
+            l.lineBreakMode = .byTruncatingTail
+            l.maximumNumberOfLines = 1
+            l.sizeToFit()
+            l.frame.size.width = min(ceil(l.frame.width), 420)
+            l.frame.size.height = ceil(l.frame.height)
+            return l
+        }
+
+        let icon = NSImageView()
+        let symbolConfig = NSImage.SymbolConfiguration(pointSize: NSFont.systemFontSize, weight: .regular)
+        icon.image = NSImage(systemSymbolName: toast.systemImage, accessibilityDescription: nil)?.withSymbolConfiguration(symbolConfig)
+        icon.contentTintColor = .controlAccentColor
+        icon.frame.size = icon.image.map { NSSize(width: ceil($0.size.width), height: ceil($0.size.height)) } ?? NSSize(width: 16, height: 16)
+
+        var items: [NSView] = [icon, label(toast.message, .systemFont(ofSize: NSFont.systemFontSize), .labelColor)]
+        if let detail = toast.detail {
+            items.append(label(detail, .systemFont(ofSize: NSFont.systemFontSize - 1), .tertiaryLabelColor))
+        }
+
+        let rowHeight = items.map(\.frame.height).max() ?? 16
+        let rowWidth = items.map(\.frame.width).reduce(0, +) + gap * CGFloat(items.count - 1)
+        let capsule = NSSize(width: ceil(rowWidth + padH * 2), height: ceil(rowHeight + padV * 2))
+
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: capsule.width + margin * 2, height: capsule.height + margin * 2))
+        root.wantsLayer = true
+
+        // Sombra (raio 16, y 8, 20%) num container sem recorte; o material vai recortado dentro dele.
+        let shadowBox = NSView(frame: NSRect(x: margin, y: margin, width: capsule.width, height: capsule.height))
+        shadowBox.wantsLayer = true
+        shadowBox.shadow = {
+            let s = NSShadow()
+            s.shadowColor = NSColor.black.withAlphaComponent(0.2)
+            s.shadowBlurRadius = 16
+            s.shadowOffset = NSSize(width: 0, height: -8)
+            return s
+        }()
+        root.addSubview(shadowBox)
+
+        let material = NSVisualEffectView(frame: shadowBox.bounds)
+        material.material = .popover
+        material.blendingMode = .behindWindow
+        material.state = .active
+        material.wantsLayer = true
+        material.layer?.cornerRadius = capsule.height / 2
+        material.layer?.masksToBounds = true
+        material.layer?.borderWidth = 0.5
+        NSApp?.effectiveAppearance.performAsCurrentDrawingAppearance {
+            material.layer?.borderColor = NSColor.separatorColor.cgColor
+        }
+        shadowBox.addSubview(material)
+
+        var x = padH
+        for item in items {
+            item.frame.origin = NSPoint(x: x, y: ((capsule.height - item.frame.height) / 2).rounded())
+            material.addSubview(item)
+            x += item.frame.width + gap
+        }
+        root.setAccessibilityElement(true)
+        root.setAccessibilityLabel([toast.message, toast.detail].compactMap { $0 }.joined(separator: ", "))
+        return root
     }
 
     private func make() -> NSPanel {
