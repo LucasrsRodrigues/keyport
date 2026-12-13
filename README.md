@@ -50,7 +50,7 @@ xattr -dr com.apple.quarantine /Applications/Keyport.app
 Confira o arquivo baixado com o `.sha256` publicado junto:
 
 ```bash
-shasum -a 256 -c Keyport-1.0.3.dmg.sha256
+shasum -a 256 -c Keyport-1.0.4.dmg.sha256
 ```
 
 A partir da 1.0.4 todas as versões saem com o mesmo certificado, então o Keychain, a Gravação de Tela (ler QR da tela) e a Acessibilidade (colar na sequência e digitar o código) não pedem a senha nem a permissão de novo a cada atualização. Quem vem da 1.0.3 ou de uma versão anterior vê esse pedido uma última vez por item do Keychain: escolha **Sempre Permitir**.
