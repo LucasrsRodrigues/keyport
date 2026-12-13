@@ -36,7 +36,7 @@ O **Keyport** é um autenticador de dois fatores (TOTP/HOTP) para macOS escrito 
 
 ### Por que o macOS avisa na primeira vez
 
-O Keyport ainda não é assinado com um certificado Developer ID nem notarizado pela Apple (isso exige a conta paga do Apple Developer Program). O app é assinado localmente (“ad-hoc”), então o Gatekeeper mostra que não consegue verificá-lo. Para liberar:
+O Keyport ainda não é assinado com um certificado Developer ID nem notarizado pela Apple (isso exige a conta paga do Apple Developer Program). O app é assinado com um certificado próprio, que a Apple não reconhece, então o Gatekeeper mostra que não consegue verificá-lo. Para liberar:
 
 1. Abra o Keyport uma vez e feche o aviso.
 2. Vá em **Ajustes do Sistema → Privacidade e Segurança**, role até o aviso sobre o Keyport e clique em **Abrir Mesmo Assim**.
@@ -53,7 +53,7 @@ Confira o arquivo baixado com o `.sha256` publicado junto:
 shasum -a 256 -c Keyport-1.0.3.dmg.sha256
 ```
 
-Com a assinatura ad-hoc, as permissões de Gravação de Tela (ler QR da tela) e Acessibilidade (colar na sequência e digitar o código) podem ser pedidas de novo depois de cada atualização.
+A partir da 1.0.4 todas as versões saem com o mesmo certificado, então o Keychain, a Gravação de Tela (ler QR da tela) e a Acessibilidade (colar na sequência e digitar o código) não pedem a senha nem a permissão de novo a cada atualização. Quem vem da 1.0.3 ou de uma versão anterior vê esse pedido uma última vez por item do Keychain: escolha **Sempre Permitir**.
 
 ## Segurança
 

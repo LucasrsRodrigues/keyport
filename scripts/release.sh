@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Gera dist/Keyport-<versão>.dmg (app universal, assinatura ad-hoc) e o .sha256.
+# Gera dist/Keyport-<versão>.dmg (app universal, assinado com o certificado local) e o .sha256.
 # A versão vem de project.yml (CFBundleShortVersionString). Uso: scripts/release.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -22,7 +22,8 @@ xcodebuild -project Keyport.xcodeproj -scheme Keyport -configuration Release \
   -derivedDataPath "$BUILD_DIR" ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO build -quiet
 
 APP="$BUILD_DIR/Build/Products/Release/Keyport.app"
-codesign --verify --deep --strict "$APP"
+# Certificado local fixo: o Keychain não volta a pedir a senha depois de cada atualização.
+scripts/sign.sh "$APP"
 echo "› arquiteturas: $(lipo -archs "$APP/Contents/MacOS/Keyport")"
 
 rm -rf "$STAGE" && mkdir -p "$STAGE/.background" dist
